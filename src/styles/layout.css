@@ -182,6 +182,7 @@
 }
 
 .conversation-mode .conversation-screen {
+  --chat-choice-ink: #9a4a08;
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -264,7 +265,21 @@
 }
 
 .conversation-speaker { color: #6b684f; }
-.conversation-text { font-size: clamp(13px, 1.2vw, 16px); overflow-wrap: anywhere; }
+.conversation-text { font-size: clamp(13px, 1.2vw, 16px); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.chat-choice-word {
+  color: var(--chat-choice-ink);
+  font-weight: 800;
+}
+
+.chat-code-example {
+  display: inline-block;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #e8eef9;
+  color: #193b68;
+  font: 800 0.92em var(--font-mono);
+}
 
 .conversation-choices {
   align-self: center;
@@ -289,8 +304,8 @@
   border: 2px solid #d99426;
   border-radius: 999px;
   background: #fff0b5;
-  color: #60340c;
-  font: 600 13px var(--font-body);
+  color: var(--chat-choice-ink);
+  font: 800 13px var(--font-body);
   letter-spacing: normal;
   box-shadow: 0 2px 6px rgba(135, 78, 12, 0.16);
 }
