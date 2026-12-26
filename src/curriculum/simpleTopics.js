@@ -38,9 +38,10 @@ function activity(title, prompt, solution, checks, options = {}) {
   return {
     title, prompt, merchantMessage: options.merchantMessage, chatChoices: options.chatChoices,
     chatVariable: options.chatVariable, chatRequireChange: options.chatRequireChange,
+    chatFreeAnswer: options.chatFreeAnswer,
     starterCode: options.starter || `# ${prompt}\n`, solutionCode: `${solution.trim()}\n`,
     commands: options.commands || solution.trim().split('\n').filter(Boolean).slice(0, 4),
-    objectives: [...checks, ...(options.chatChoices ? [{ label: 'Reply with a choice', check: (ctx) => yes(checkChatAnswer({ chatChoices: options.chatChoices, chatVariable: options.chatVariable, chatRequireChange: options.chatRequireChange }, ctx).done) }] : [])].map((check, index) => ({ id: `${title}-${index}`, ...check })),
+    objectives: [...checks, ...(options.chatChoices ? [{ label: 'Reply to the Merchant', check: (ctx) => yes(checkChatAnswer(options, ctx).done) }] : [])].map((check, index) => ({ id: `${title}-${index}`, ...check })),
     hints: [options.hint || `Try these commands: <code>${solution.trim().split('\n')[0]}</code>`],
     victoryText: options.victory || `${title} complete!`,
     setup: options.setup || start(), rewards: options.rewards || {},
@@ -72,37 +73,72 @@ export function checkChatAnswer(activity, ctx) {
   const choices = activity.chatChoices;
   const lines = ctx.stdoutLines.map((line) => String(line).trim()).filter(Boolean);
   const expected = activity.chatRequireChange ? 2 : 1;
-  const retry = `Choose ${choices.join(', ')} and try again.`;
+  const example = activity.chatVariable
+    ? `${activity.chatVariable} = "${choices[0]}"\nprint(${activity.chatVariable})`
+    : `print("${choices.includes('Hi!') ? 'Hi!' : choices[0]}")`;
+  const retry = activity.chatFreeAnswer
+    ? `Type your own answer inside the double quotes and try again. Example:\n${example}`
+    : `Type ${choices.join(', ')} inside the double quotes and try again. Example:\n${example}`;
+  const scope = checkChatCode(activity, ctx.code);
+  if (scope) return { done: false, feedback: scope };
   if (lines.length !== expected) return { done: false, feedback: `I need ${expected === 1 ? 'one printed answer' : 'two printed answers'}. ${retry}` };
-  if (lines.some((line) => !choices.includes(line))) return { done: false, feedback: `I don't understand that answer. ${retry}` };
+  if (lines.some((line) => !activity.chatFreeAnswer && !choices.includes(line))) return { done: false, feedback: `I don't understand that answer. ${retry}` };
   if (!activity.chatVariable) return { done: true, feedback: 'I understand. Nice reply!' };
   const name = activity.chatVariable;
   const value = ctx.userMeta.primitives?.[name];
   if (typeof value !== 'string') return { done: false, feedback: `Make a word basket named ${name}, then print(${name}).` };
-  if (!choices.includes(value)) return { done: false, feedback: `The value in ${name} is outside my choices. ${retry}` };
+  if (!activity.chatFreeAnswer && !choices.includes(value)) return { done: false, feedback: `The value in ${name} is outside my choices. ${retry}` };
   if (!new RegExp(`\\bprint\\s*\\(\\s*${name}\\s*\\)`).test(ctx.code)) return { done: false, feedback: `Print the basket with print(${name}) so I can read it.` };
   if (lines.at(-1) !== value) return { done: false, feedback: `Your printed answer should match what is in ${name}. Try again.` };
   if (activity.chatRequireChange && lines[0] === lines[1]) return { done: false, feedback: `Change ${name} to a different choice before printing it again.` };
-  return { done: true, feedback: `Got it! ${value} is one of my choices.` };
+  return { done: true, feedback: `Got it! ${value} is your answer.` };
+}
+
+export function checkChatCode(activity, code) {
+  if (!activity.chatChoices) return '';
+  const lines = code.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  const name = activity.chatVariable;
+  const allowed = name
+    ? new RegExp(`^(?:${name}\\s*=|print\\s*\\()`)
+    : /^print\s*\(/;
+  const required = name ? (activity.chatRequireChange ? 4 : 2) : 1;
+  if (lines.length !== required || lines.some((line) => !allowed.test(line) || /;|\b(?:move|plow|harvest|eval|exec|__import__)\s*\(/.test(line))) {
+    const example = name ? `${name} = "${activity.chatChoices[0]}"\nprint(${name})` : `print("${activity.chatChoices.includes('Hi!') ? 'Hi!' : activity.chatChoices[0]}")`;
+    return `Stay with this activity: use only ${name ? `${name} = "..." and print(${name})` : 'one print() reply'}. Example:\n${example}`;
+  }
+  if (name && lines.some((line, index) => index % 2 === 0 ? !new RegExp(`^${name}\\s*=`).test(line) : !/^print\s*\(/.test(line))) {
+    return `First put your answer in ${name}, then use print(${name}).`;
+  }
+  const offTopic = lines.some((line, index) => {
+    const stripped = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+    const malformed = /["']/.test(stripped.replace(/""/g, '')) || (line.startsWith('print') && !line.endsWith(')'));
+    if (malformed) return false; // Let Python report the syntax error in the chat.
+    if (!name) return !/^print\s*\(\s*(?:""|\d+)\s*\)$/.test(stripped);
+    return index % 2 === 0
+      ? !new RegExp(`^${name}\\s*=\\s*(?:""|[a-zA-Z_]\\w*)$`).test(stripped)
+      : !new RegExp(`^print\\s*\\(\\s*${name}\\s*\\)$`).test(stripped);
+  });
+  if (offTopic) return `This activity only needs ${name ? `${name} = "..." and print(${name})` : 'print("your answer")'}. Try the example in the Hint.`;
+  return '';
 }
 
 
 export const SIMPLE_TOPICS = [
-  topic(1, 'foundations', 'Chat with the Merchant', 'print()', 'Choose a reply and say it with print().',
-    '<p>Choose one of the Merchant’s answers. Put it inside quotes: <code>print("Hello!")</code>. Run your code to send the reply.</p>', [
+  topic(1, 'foundations', 'Chat with the Merchant', 'print()', 'Reply to the Merchant with print().',
+    '<p>Put your answer inside double quotes: <code>print("Hello!")</code>. Some questions have choices. Personal questions accept your own answer.</p>', [
     activity('Say hello', 'Choose a greeting and print it.', 'print("Hello!")', [printCall], { setup: merchant, merchantMessage: 'Hello, farmer! Choose a greeting.', chatChoices: ['Hello!', 'Hi!', 'Good morning!'], starter: '# Choose a greeting.\nprint("")\n' }),
-    activity('Tell your name', 'Choose a name and print it.', 'print("Pip")', [printCall], { setup: merchant, merchantMessage: 'What is your name? Choose one.', chatChoices: ['Pip', 'Ada', 'Sam'], starter: '# Print one of the names.\nprint("")\n' }),
-    activity('Tell your age', 'Choose an age and print it.', 'print("10")', [printCall], { setup: merchant, merchantMessage: 'How old are you? Choose one.', chatChoices: ['8', '9', '10'], starter: '# Print one of the ages.\nprint("")\n' }),
-    activity('Share a favorite', 'Choose a crop and print it.', 'print("Carrot")', [printCall], { setup: merchant, merchantMessage: 'What is your favorite crop? Choose one.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], starter: '# Print one of the crops.\nprint("")\n' }),
+    activity('Tell your name', 'Print your own name.', 'print("Pip")', [printCall], { setup: merchant, merchantMessage: 'What is your name? Any name is okay.', chatChoices: ['Pip', 'Ada', 'Sam'], chatFreeAnswer: true, starter: '# Print your name.\nprint("")\n' }),
+    activity('Tell your age', 'Print your own age.', 'print("10")', [printCall], { setup: merchant, merchantMessage: 'How old are you? Any age is okay.', chatChoices: ['8', '9', '10'], chatFreeAnswer: true, starter: '# Print your age.\nprint("")\n' }),
+    activity('Share a favorite', 'Print your favorite crop.', 'print("Carrot")', [printCall], { setup: merchant, merchantMessage: 'What is your favorite crop? Any crop is okay.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatFreeAnswer: true, starter: '# Print your favorite crop.\nprint("")\n' }),
     activity('Finish the chat', 'Choose a goodbye and print it.', 'print("Thank you!")', [printCall], { setup: merchant, merchantMessage: 'It was lovely chatting! Choose a reply.', chatChoices: ['Bye!', 'Thank you!', 'See you!'], starter: '# Print one goodbye.\nprint("")\n' }),
   ]),
   topic(2, 'foundations', 'Chat with Variables', 'variables', 'Keep a choice in a variable, then print it to the Merchant.',
-    '<p>A variable is a named basket for a value. Choose one answer, store it like <code>favorite_crop = "Carrot"</code>, then send it with <code>print(favorite_crop)</code>.</p>', [
-    activity('Favorite crop basket', 'Choose a crop, put it in favorite_crop, and print the variable.', 'favorite_crop = "Carrot"\nprint(favorite_crop)', [], { setup: merchant, merchantMessage: 'What is your favorite crop?', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatVariable: 'favorite_crop', starter: '# Pick one crop.\nfavorite_crop = ""\nprint(favorite_crop)\n' }),
-    activity('Favorite animal basket', 'Choose an animal, put it in favorite_animal, and print the variable.', 'favorite_animal = "Cow"\nprint(favorite_animal)', [], { setup: merchant, merchantMessage: 'What is your favorite farm animal?', chatChoices: ['Cow', 'Chicken', 'Sheep'], chatVariable: 'favorite_animal', starter: '# Pick one animal.\nfavorite_animal = ""\nprint(favorite_animal)\n' }),
-    activity('Name basket', 'Choose a name, put it in farmer_name, and print the variable.', 'farmer_name = "Pip"\nprint(farmer_name)', [], { setup: merchant, merchantMessage: 'What name should I call you?', chatChoices: ['Pip', 'Ada', 'Sam'], chatVariable: 'farmer_name', starter: '# Pick one name.\nfarmer_name = ""\nprint(farmer_name)\n' }),
-    activity('Favorite tool basket', 'Choose a tool, put it in favorite_tool, and print the variable.', 'favorite_tool = "Hoe"\nprint(favorite_tool)', [], { setup: merchant, merchantMessage: 'What is your favorite tool?', chatChoices: ['Hoe', 'Watering Can', 'Shovel'], chatVariable: 'favorite_tool', starter: '# Pick one tool.\nfavorite_tool = ""\nprint(favorite_tool)\n' }),
-    activity('Change your mind', 'Print one crop from favorite_crop, change it to another choice, then print it again.', 'favorite_crop = "Wheat"\nprint(favorite_crop)\nfavorite_crop = "Carrot"\nprint(favorite_crop)', [], { setup: merchant, merchantMessage: 'Choose a crop. Then change your mind and tell me your new choice.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatVariable: 'favorite_crop', chatRequireChange: true, starter: '# Choose, print, change, print.\nfavorite_crop = ""\nprint(favorite_crop)\nfavorite_crop = ""\nprint(favorite_crop)\n' }),
+    '<p>A variable is a named basket for a value. Store your answer like <code>favorite_crop = "Carrot"</code>, then send it with <code>print(favorite_crop)</code>. You may choose your own answer.</p>', [
+    activity('Favorite crop basket', 'Put your favorite crop in favorite_crop, and print the variable.', 'favorite_crop = "Carrot"\nprint(favorite_crop)', [], { setup: merchant, merchantMessage: 'What is your favorite crop? Any crop is okay.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatFreeAnswer: true, chatVariable: 'favorite_crop', starter: '# Put your favorite crop in the variable.\nfavorite_crop = ""\nprint(favorite_crop)\n' }),
+    activity('Favorite animal basket', 'Put your favorite animal in favorite_animal, and print the variable.', 'favorite_animal = "Cow"\nprint(favorite_animal)', [], { setup: merchant, merchantMessage: 'What is your favorite farm animal? Any animal is okay.', chatChoices: ['Cow', 'Chicken', 'Sheep'], chatFreeAnswer: true, chatVariable: 'favorite_animal', starter: '# Put your favorite animal in the variable.\nfavorite_animal = ""\nprint(favorite_animal)\n' }),
+    activity('Name basket', 'Put your name in farmer_name, and print the variable.', 'farmer_name = "Pip"\nprint(farmer_name)', [], { setup: merchant, merchantMessage: 'What name should I call you? Any name is okay.', chatChoices: ['Pip', 'Ada', 'Sam'], chatFreeAnswer: true, chatVariable: 'farmer_name', starter: '# Put your name in the variable.\nfarmer_name = ""\nprint(farmer_name)\n' }),
+    activity('Favorite tool basket', 'Put your favorite tool in favorite_tool, and print the variable.', 'favorite_tool = "Hoe"\nprint(favorite_tool)', [], { setup: merchant, merchantMessage: 'What is your favorite tool? Any tool is okay.', chatChoices: ['Hoe', 'Watering Can', 'Shovel'], chatFreeAnswer: true, chatVariable: 'favorite_tool', starter: '# Put your favorite tool in the variable.\nfavorite_tool = ""\nprint(favorite_tool)\n' }),
+    activity('Change your mind', 'Print a crop from favorite_crop, change it to another crop, then print it again.', 'favorite_crop = "Wheat"\nprint(favorite_crop)\nfavorite_crop = "Carrot"\nprint(favorite_crop)', [], { setup: merchant, merchantMessage: 'What crop do you like? Change your mind, then tell me your new crop.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatFreeAnswer: true, chatVariable: 'favorite_crop', chatRequireChange: true, starter: '# Pick a crop, print, change, print.\nfavorite_crop = ""\nprint(favorite_crop)\nfavorite_crop = ""\nprint(favorite_crop)\n' }),
   ]),
   topic(3, 'foundations', 'Move Like Turtle', 'move()', 'Move one farm block with each command.',
     '<p><code>move(East)</code>, <code>move(West)</code>, <code>move(North)</code>, and <code>move(South)</code> each move one block. Directions are words without quotes.</p>', [

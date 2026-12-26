@@ -10,7 +10,7 @@ import {
   getTopicMastery,
 } from './curriculum/lessons.js';
 import { Items } from './game/constants.js';
-import { checkChatAnswer } from './curriculum/simpleTopics.js';
+import { checkChatAnswer, checkChatCode } from './curriculum/simpleTopics.js';
 import { FarmEngine } from './game/farmEngine.js';
 import { FarmRenderer } from './game/farmRenderer.js';
 import { FarmRenderer3D } from './game/farmRenderer3D.js';
@@ -392,7 +392,7 @@ function prepareStageBoard(activity) {
     el.conversationLog.replaceChildren();
     appendConversationMessage('Merchant', activity.merchantMessage);
     const label = document.createElement('span');
-    label.textContent = 'CHOOSE ONE';
+    label.textContent = activity.chatFreeAnswer ? 'SUGGESTED REPLIES · YOUR OWN ANSWER IS OK' : 'CHOOSE ONE';
     el.conversationChoices.replaceChildren(label, ...activity.chatChoices.map((choice) => {
       const chip = document.createElement('span');
       chip.className = 'conversation-choice';
@@ -977,6 +977,13 @@ function startRun() {
   state.files['main.py'] = editor.getCode();
   state.codeByActivity[activity.id] = state.files['main.py'];
   schedulePersist();
+  const scopeMessage = checkChatCode(activity, state.files['main.py']);
+  if (scopeMessage) {
+    appendConversationMessage('Merchant', scopeMessage);
+    renderer.showMerchantSpeech(scopeMessage);
+    appendConsoleEntry(el.consoleLog, 'warning', `[Merchant] ${scopeMessage}`);
+    return;
+  }
   appendConsoleEntry(el.consoleLog, 'system', `— Running Stage ${activity.codeLabel} —`);
   runner.run({ ...state.files }, 'main.py');
 }

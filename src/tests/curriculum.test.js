@@ -14,7 +14,7 @@ import {
 } from '../curriculum/lessons.js';
 import { ACTION_BASE_DURATIONS } from '../game/constants.js';
 import { FarmEngine } from '../game/farmEngine.js';
-import { checkChatAnswer } from '../curriculum/simpleTopics.js';
+import { checkChatAnswer, checkChatCode } from '../curriculum/simpleTopics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BOOTSTRAP_PATH = path.resolve(__dirname, '../python/pythonBootstrap.py');
@@ -58,15 +58,23 @@ test('print stages ask a visible Merchant question and leave the reply for stude
   }
 });
 
-test('chat choices reject unknown answers and variable replies must print their stored value', () => {
+test('chat keeps students on topic, teaches required choices, and accepts personal answers', () => {
+  const greeting = TOPICS[0].activities[0];
+  assert.equal(checkChatAnswer(greeting, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).done, false);
+  assert.match(checkChatAnswer(greeting, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).feedback, /Type Hello!, Hi!, Good morning! inside the double quotes.*print\("Hi!"\)/s);
+  assert.equal(checkChatAnswer(greeting, { code: 'print("Hi!")', stdoutLines: ['Hi!'], userMeta: {} }).done, true);
+  assert.match(checkChatCode(greeting, 'move(East)\nprint("Hi!")'), /Stay with this activity/);
+  assert.equal(checkChatCode(greeting, 'print("Hi!")'), '');
+
   const printActivity = TOPICS[0].activities[3];
-  assert.equal(checkChatAnswer(printActivity, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).done, false);
-  assert.match(checkChatAnswer(printActivity, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).feedback, /try again/i);
-  assert.equal(checkChatAnswer(printActivity, { code: 'print("Wheat")', stdoutLines: ['Wheat'], userMeta: {} }).done, true);
+  assert.equal(checkChatAnswer(printActivity, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).done, true);
+  assert.equal(checkChatAnswer(TOPICS[0].activities[1], { code: 'print("Lena")', stdoutLines: ['Lena'], userMeta: {} }).done, true);
+  assert.equal(checkChatAnswer(TOPICS[0].activities[2], { code: 'print("12")', stdoutLines: ['12'], userMeta: {} }).done, true);
 
   const variableActivity = TOPICS[1].activities[0];
   assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint(favorite_crop)', stdoutLines: ['Carrot'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, true);
-  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Potato"\nprint(favorite_crop)', stdoutLines: ['Potato'], userMeta: { primitives: { favorite_crop: 'Potato' } } }).done, false);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Potato"\nprint(favorite_crop)', stdoutLines: ['Potato'], userMeta: { primitives: { favorite_crop: 'Potato' } } }).done, true);
+  assert.match(checkChatCode(variableActivity, 'favorite_crop = "Potato"\nmove(East)\nprint(favorite_crop)'), /Stay with this activity/);
   assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint("Carrot")', stdoutLines: ['Carrot'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, false);
   assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint(favorite_crop)', stdoutLines: ['Wheat'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, false);
 });
