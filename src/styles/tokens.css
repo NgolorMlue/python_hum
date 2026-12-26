@@ -1,0 +1,143 @@
+:root {
+  /* Palette — Sunlit Botanical Studio */
+  --bg-canvas: hsl(38, 34%, 93%);
+  --bg-surface: hsl(40, 42%, 97%);
+  --bg-surface-alt: hsl(37, 28%, 89%);
+  --bg-surface-hover: hsl(37, 30%, 86%);
+  --border-subtle: hsl(36, 22%, 82%);
+  --border-strong: hsl(34, 18%, 72%);
+
+  --text-primary: hsl(150, 22%, 14%);
+  --text-secondary: hsl(145, 10%, 38%);
+  --text-muted: hsl(145, 8%, 50%);
+
+  --accent-harvest: hsl(16, 62%, 48%);
+  --accent-harvest-hover: hsl(16, 64%, 42%);
+  --accent-harvest-soft: hsla(16, 62%, 48%, 0.12);
+
+  --accent-meadow: hsl(149, 41%, 31%);
+  --accent-meadow-hover: hsl(149, 42%, 26%);
+  --accent-meadow-soft: hsla(149, 41%, 31%, 0.12);
+
+  --accent-wheat: hsl(40, 68%, 49%);
+  --accent-wheat-soft: hsla(40, 68%, 49%, 0.16);
+
+  --accent-water: hsl(204, 58%, 44%);
+  --accent-water-soft: hsla(204, 58%, 44%, 0.13);
+
+  --accent-danger: hsl(4, 62%, 46%);
+  --accent-danger-hover: hsl(4, 64%, 40%);
+  --accent-danger-soft: hsla(4, 62%, 46%, 0.12);
+
+  /* Dark botanical slate for CodeMirror & Console */
+  --editor-bg: #1c2520;
+  --editor-bg-elevated: #232f28;
+  --editor-gutter: #171f1a;
+  --editor-border: #2e3d34;
+  --editor-text: #e6dfd1;
+  --editor-muted: #8b9d91;
+
+  /* Farm diorama backdrop */
+  --meadow-frame-top: hsl(108, 28%, 76%);
+  --meadow-frame-bottom: hsl(112, 26%, 68%);
+
+  /* Typography */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii & Shadows */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  --shadow-xs: 0 1px 2px hsla(150, 22%, 14%, 0.06);
+  --shadow-sm: 0 2px 6px hsla(150, 22%, 14%, 0.06), 0 1px 2px hsla(150, 22%, 14%, 0.04);
+  --shadow-md: 0 8px 22px hsla(150, 22%, 14%, 0.08), 0 2px 6px hsla(150, 22%, 14%, 0.04);
+  --shadow-inset: inset 0 1px 2px hsla(150, 22%, 14%, 0.08);
+
+  /* Sizing */
+  --header-height: 54px;
+  --transition-fast: 140ms ease;
+  --transition-med: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-meadow);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsla(145, 10%, 38%, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsla(145, 10%, 38%, 0.45);
+}
+
+.dark-scroll::-webkit-scrollbar-thumb {
+  background: hsla(145, 16%, 72%, 0.22);
+}
+
+.dark-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsla(145, 16%, 72%, 0.38);
+}
