@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'pyfarm_v6';
+const STORAGE_KEY = 'pyfarm_v7';
 
 export function loadSavedState() {
   try {
