@@ -167,6 +167,14 @@ app.innerHTML = `
       <div class="canvas-diorama">
         <canvas id="farm-canvas" aria-label="Interactive 3D Python homestead world"></canvas>
         <div class="viewport-overlay" id="viewport-overlay"></div>
+        <div class="conversation-screen" id="conversation-screen" aria-label="Conversation with the Merchant">
+          <div class="conversation-heading">
+            <span class="conversation-kicker">VILLAGE CHAT</span>
+            <strong>Talk with the Merchant</strong>
+            <span class="conversation-progress" id="conversation-progress"></span>
+          </div>
+          <div class="conversation-log" id="conversation-log" role="log" aria-live="polite"></div>
+        </div>
         <div class="canvas-overlay-badge" id="farm-badge">Stage 1.1 · (1, 0)</div>
         <div class="canvas-compass" aria-hidden="true" title="3D Compass">
           <div class="canvas-compass-ring" id="compass-ring">
@@ -273,6 +281,8 @@ const el = {
   consoleToggleLabel: document.getElementById('console-toggle-label'),
   consoleStatus: document.getElementById('console-status'),
   consoleLog: document.getElementById('console-log'),
+  conversationLog: document.getElementById('conversation-log'),
+  conversationProgress: document.getElementById('conversation-progress'),
   lessonsScroll: document.getElementById('lessons-scroll'),
   marketScroll: document.getElementById('market-scroll'),
   toastContainer: document.getElementById('toast-container'),
@@ -375,6 +385,20 @@ function getActiveActivity() {
   return topic ? topic.activities[state.activeActivityIndex] : LESSONS[0];
 }
 
+function appendConversationMessage(speaker, message) {
+  const row = document.createElement('div');
+  row.className = `conversation-message ${speaker === 'Merchant' ? 'from-merchant' : 'from-farmer'}`;
+  const label = document.createElement('span');
+  label.className = 'conversation-speaker';
+  label.textContent = speaker;
+  const text = document.createElement('span');
+  text.className = 'conversation-text';
+  text.textContent = message;
+  row.append(label, text);
+  el.conversationLog.append(row);
+  el.conversationLog.scrollTop = el.conversationLog.scrollHeight;
+}
+
 function prepareStageBoard(activity) {
   engine.clear();
   if (typeof activity?.setup === 'function') {
@@ -383,8 +407,13 @@ function prepareStageBoard(activity) {
   engine.resetStats();
   const chatting = activity?.topicId === 'topic-1';
   renderer.setConversationMode(chatting);
-  renderer.setConversationPrompt(activity?.merchantMessage || '');
   document.querySelector('.canvas-diorama')?.classList.toggle('conversation-mode', chatting);
+  document.querySelector('.farm-stage')?.classList.toggle('is-chatting', chatting);
+  if (chatting) {
+    el.conversationProgress.textContent = `${activity.activityNumber} of ${TOPICS[0].activities.length}`;
+    el.conversationLog.replaceChildren();
+    appendConversationMessage('Merchant', activity.merchantMessage);
+  }
   renderer.syncWorkerImmediate();
   updateInventoryUI();
   updateTelemetry();
@@ -777,6 +806,7 @@ function selectActivity(topicIdx, actIdx, goToCode = false) {
   if (state.activeTab === 'lessons') refreshLessonsView();
   if (state.activeTab === 'market') refreshMarketView();
   if (goToCode) switchTab('code');
+  if (topicIdx === 0) el.consoleLog.replaceChildren();
   appendConsoleEntry(el.consoleLog, 'system', `Loaded Stage ${activity.codeLabel}: ${activity.title}`);
   if (topicIdx === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${activity.merchantMessage}`);
   schedulePersist();
@@ -815,10 +845,13 @@ const runner = new PythonRunner(engine, {
         state.stdoutLines.push(cleaned);
         if (state.stdoutLines.length > 200) state.stdoutLines.shift();
         appendConsoleEntry(el.consoleLog, 'stdout', cleaned);
-        if (state.activeTopicIndex === 0) renderer.showFarmerSpeech(cleaned);
+        if (state.activeTopicIndex === 0) {
+          appendConversationMessage('Farmer', cleaned);
+        }
         if (state.activeTopicIndex === 0 && cleaned.trim().length >= 3) {
           const reply = generateMerchantReply(cleaned);
           renderer.showMerchantSpeech(reply);
+          appendConversationMessage('Merchant', reply);
           appendConsoleEntry(el.consoleLog, 'success', `[Merchant] ${reply}`);
         }
         evaluateObjectives();

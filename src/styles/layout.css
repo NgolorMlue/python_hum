@@ -173,7 +173,100 @@
 }
 
 .canvas-diorama.conversation-mode {
-  background: #f6e9d1;
+  background: #eddbc0;
+  border-color: #d5b98f;
+}
+
+.conversation-screen {
+  display: none;
+}
+
+.conversation-mode .conversation-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(14px, 2.5vw, 28px);
+  pointer-events: none;
+}
+
+.conversation-heading {
+  align-self: flex-start;
+  display: grid;
+  gap: 3px;
+  padding: 12px 16px;
+  border: 1px solid #d4bd98;
+  border-radius: 16px;
+  background: rgba(255, 250, 239, 0.92);
+  box-shadow: 0 8px 24px rgba(91, 64, 34, 0.12);
+  color: #2c382a;
+}
+
+.conversation-heading strong {
+  font-family: var(--font-display);
+  font-size: clamp(17px, 2vw, 24px);
+  line-height: 1.15;
+}
+
+.conversation-kicker,
+.conversation-progress,
+.conversation-speaker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.conversation-kicker { color: #a46032; }
+.conversation-progress { color: #68806b; }
+
+.conversation-log {
+  align-self: center;
+  width: min(680px, 100%);
+  max-height: clamp(170px, 29%, 270px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #d4bd98;
+  border-radius: 20px;
+  background: rgba(255, 250, 239, 0.95);
+  box-shadow: 0 16px 40px rgba(67, 46, 24, 0.2);
+  pointer-events: auto;
+}
+
+.conversation-message {
+  flex: 0 0 auto;
+  max-width: 82%;
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  color: #233329;
+  line-height: 1.35;
+}
+
+.conversation-message.from-merchant {
+  align-self: flex-start;
+  background: #f1dfbf;
+  border-bottom-left-radius: 4px;
+}
+
+.conversation-message.from-farmer {
+  align-self: flex-end;
+  background: #dcebdc;
+  border-bottom-right-radius: 4px;
+}
+
+.conversation-speaker { color: #6b684f; }
+.conversation-text { font-size: clamp(13px, 1.2vw, 16px); overflow-wrap: anywhere; }
+
+.farm-stage.is-chatting .telemetry-strip,
+.farm-stage.is-chatting #speed-control {
+  display: none;
 }
 
 .conversation-mode .camera-controls,
@@ -181,12 +274,6 @@
 .conversation-mode .camera-hint,
 .conversation-mode .canvas-overlay-badge {
   display: none;
-}
-
-.conversation-mode .ov-speech {
-  max-width: 40%;
-  white-space: normal;
-  text-align: center;
 }
 
 #farm-canvas {

@@ -49,6 +49,14 @@ test('Curriculum structure: 3 tiers, 15 topics, 5 unique mastery activities each
   }
 });
 
+test('print stages ask a visible Merchant question and leave the reply for students', () => {
+  for (const activity of TOPICS[0].activities) {
+    assert.ok(activity.merchantMessage);
+    assert.match(activity.starterCode, /print\(""\)/);
+    assert.doesNotMatch(activity.starterCode, /print\("(?:Hello|My name|I am|My favorite|Thank you)/);
+  }
+});
+
 test('All 75 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
   const payload = LESSONS.map((l) => ({
     id: l.id,

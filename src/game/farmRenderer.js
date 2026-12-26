@@ -30,9 +30,6 @@ export class FarmRenderer {
     this.merchantSpeech = '';
     this.merchantSpeechUntil = 0;
     this.conversationMode = false;
-    this.conversationPrompt = '';
-    this.farmerSpeech = '';
-    this.farmerSpeechUntil = 0;
 
     this.width = 600;
     this.height = 500;
@@ -73,17 +70,6 @@ export class FarmRenderer {
   setConversationMode(active) {
     this.conversationMode = active;
     this.setAvatar(active ? 'human' : 'ai_farmer');
-  }
-
-  setConversationPrompt(text) {
-    this.conversationPrompt = String(text || '');
-    this.merchantSpeech = '';
-    this.farmerSpeech = '';
-  }
-
-  showFarmerSpeech(text) {
-    this.farmerSpeech = String(text || '').slice(0, 56);
-    this.farmerSpeechUntil = this.time + 4.0;
   }
 
   _generateDecorTufts() {
@@ -387,25 +373,6 @@ export class FarmRenderer {
     ctx.fill();
     ctx.restore();
 
-    const merchantLine = this.merchantSpeech && this.time < this.merchantSpeechUntil
-      ? this.merchantSpeech : this.conversationPrompt;
-    const bubbles = [this.time < this.farmerSpeechUntil ? this.farmerSpeech : '', merchantLine];
-    bubbles.forEach((line, index) => {
-      if (!line) return;
-      const bw = Math.min(w * 0.4, 260);
-      const x = clamp(people[index] - bw / 2, 8, w - bw - 8);
-      const y = Math.max(12, h * 0.8 - 40 * scale - 46);
-      ctx.fillStyle = index ? '#fff7e8' : '#f4fff6';
-      ctx.strokeStyle = '#b9a98d';
-      roundedRect(ctx, x, y, bw, 40, 11);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#24312a';
-      ctx.font = '600 14px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${index ? 'Merchant' : 'Farmer'}: ${line}`, x + bw / 2, y + 20, bw - 16);
-    });
   }
 
   _drawMeadowBackdrop(ctx) {

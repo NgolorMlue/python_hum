@@ -69,9 +69,6 @@ export class FarmRenderer3D {
     this.merchantNpc = null;
     this.merchantArmR = null;
     this.conversationMode = false;
-    this.conversationPrompt = '';
-    this.farmerSpeech = '';
-    this.farmerSpeechUntil = 0;
 
     this.workerVis = {
       fromX: engine.worker.x,
@@ -710,17 +707,6 @@ export class FarmRenderer3D {
     this.merchantWaveUntil = this.time + 1.8;
   }
 
-  setConversationPrompt(text) {
-    this.conversationPrompt = String(text || '');
-    this.merchantSpeech = '';
-    this.farmerSpeech = '';
-  }
-
-  showFarmerSpeech(text) {
-    this.farmerSpeech = String(text || '').slice(0, 56);
-    this.farmerSpeechUntil = this.time + 4.0;
-  }
-
   setConversationMode(active) {
     if (this.conversationMode === active) return;
     this.conversationMode = active;
@@ -736,12 +722,13 @@ export class FarmRenderer3D {
     this.marketGroup.children.forEach((child) => { child.visible = !active || child === this.merchantNpc; });
     this.farmerMesh.position.x = active ? -0.8 : 0;
     this.merchantNpc.position.x = active ? 0.8 : 0;
-    this.scene.background.set(active ? 0xf6e9d1 : 0xc8e7f7);
+    this.merchantNpc.scale.setScalar(active ? 1.2 : 1);
+    this.scene.background.set(active ? 0xe9d6b7 : 0xc8e7f7);
     if (active) {
       const { wx, wz } = this.tileToWorld(1, 0);
       this.cameraTween = null;
-      this.controls.target.set(wx, 0.75, wz);
-      this.camera.position.set(wx, 1.8, wz + 3.8);
+      this.controls.target.set(wx, 1.05, wz);
+      this.camera.position.set(wx, 1.7, wz + 3.5);
       this.controls.update();
     } else {
       this.resetCamera(true);
@@ -1748,7 +1735,7 @@ export class FarmRenderer3D {
 
     this.controls.target.x = clamp(this.controls.target.x, -16, 16);
     this.controls.target.z = clamp(this.controls.target.z, -16, 16);
-    this.controls.target.y = this.conversationMode ? 0.75 : 0;
+    this.controls.target.y = this.conversationMode ? 1.05 : 0;
     this.controls.update();
 
     const azDeg = Math.round((this.controls.getAzimuthalAngle() * 180) / Math.PI);
@@ -1829,6 +1816,10 @@ export class FarmRenderer3D {
 
   _renderOverlay(workerWorld) {
     if (!this.overlayEl) return;
+    if (this.conversationMode) {
+      this.overlayEl.replaceChildren();
+      return;
+    }
     let html = '';
 
     const n = this.engine.size;
@@ -1861,31 +1852,26 @@ export class FarmRenderer3D {
       html += `<div class="ov-popup ${pop.big ? 'big' : ''}" style="left:${sc.sx.toFixed(1)}px;top:${sc.sy.toFixed(1)}px;color:${pop.color};opacity:${alpha.toFixed(2)}">${pop.text}</div>`;
     }
 
-    const farmerLine = this.conversationMode && this.time < this.farmerSpeechUntil
-      ? this.farmerSpeech : this.engine.worker.speech;
+    const farmerLine = this.engine.worker.speech;
     if (farmerLine) {
-      const sc = this._projectToScreen(workerWorld.wx + (this.conversationMode ? -0.8 : 0), this.avatar === 'ai_farmer' ? 2.08 : 1.92, workerWorld.wz);
+      const sc = this._projectToScreen(workerWorld.wx, this.avatar === 'ai_farmer' ? 2.08 : 1.92, workerWorld.wz);
       if (sc) {
         const clampedX = clamp(sc.sx, 110, Math.max(110, this.width - 110));
         const clampedY = Math.max(46, sc.sy);
         const safe = farmerLine.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const position = this.conversationMode ? 'left:26%;top:34%' : `left:${clampedX.toFixed(1)}px;top:${clampedY.toFixed(1)}px`;
-        html += `<div class="ov-speech" style="${position}">${safe}</div>`;
+        html += `<div class="ov-speech" style="left:${clampedX.toFixed(1)}px;top:${clampedY.toFixed(1)}px">${safe}</div>`;
       }
     }
 
     // Merchant Stall speech bubble
-    const merchantLine = this.merchantSpeech && this.time < this.merchantSpeechUntil
-      ? this.merchantSpeech : this.conversationMode ? this.conversationPrompt : '';
-    if (merchantLine) {
+    if (this.merchantSpeech && this.time < this.merchantSpeechUntil) {
       const mp = this.tileToWorld(1, 0);
-      const sc = this._projectToScreen(mp.wx + (this.conversationMode ? 0.8 : 0), 2.05, mp.wz);
+      const sc = this._projectToScreen(mp.wx, 2.05, mp.wz);
       if (sc) {
         const clampedX = clamp(sc.sx, 145, Math.max(145, this.width - 145));
         const clampedY = Math.max(58, sc.sy);
-        const safe = merchantLine.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const position = this.conversationMode ? 'left:74%;top:34%' : `left:${clampedX.toFixed(1)}px;top:${clampedY.toFixed(1)}px`;
-        html += `<div class="ov-speech ov-merchant-speech" style="${position}">Merchant: ${safe}</div>`;
+        const safe = this.merchantSpeech.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += `<div class="ov-speech ov-merchant-speech" style="left:${clampedX.toFixed(1)}px;top:${clampedY.toFixed(1)}px">Merchant: ${safe}</div>`;
       }
     }
 
