@@ -53,6 +53,11 @@ const initActIdx = Math.max(
 const initActivity = TOPICS[initTopicIdx].activities[initActIdx];
 const savedCodeByActivity =
   saved?.codeByActivity && typeof saved.codeByActivity === 'object' ? { ...saved.codeByActivity } : {};
+for (const activity of TOPICS[1].activities) {
+  if (savedCodeByActivity[activity.id] && !savedCodeByActivity[activity.id].includes(activity.chatVariable)) {
+    delete savedCodeByActivity[activity.id];
+  }
+}
 
 const state = {
   activeTab: 'code',
