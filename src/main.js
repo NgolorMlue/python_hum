@@ -17,6 +17,7 @@ import { FarmRenderer3D } from './game/farmRenderer3D.js';
 import { SoundEngine } from './game/soundEngine.js';
 import { PythonRunner } from './python/pythonRunner.js';
 import { CodeEditor } from './ui/editor.js';
+import { tokenizeChatText } from './ui/chatText.js';
 import { ICONS } from './ui/icons.js';
 import {
   appendConsoleEntry,
@@ -376,7 +377,32 @@ function appendConversationMessage(speaker, message) {
   label.textContent = speaker;
   const text = document.createElement('span');
   text.className = 'conversation-text';
-  text.textContent = message;
+  if (speaker === 'Merchant') {
+    for (const token of tokenizeChatText(message, getActiveActivity().chatChoices)) {
+      if (token.type === 'text') {
+        text.append(document.createTextNode(token.value));
+      } else if (token.type === 'choice') {
+        const choice = document.createElement('strong');
+        choice.className = 'chat-choice-word';
+        choice.textContent = token.value;
+        text.append(choice);
+      } else {
+        const code = document.createElement('code');
+        code.className = 'chat-code-example';
+        if (token.answer === undefined) {
+          code.textContent = token.value;
+        } else {
+          const answer = document.createElement('strong');
+          answer.className = 'chat-choice-word';
+          answer.textContent = token.answer;
+          code.append('print("', answer, '")');
+        }
+        text.append(code);
+      }
+    }
+  } else {
+    text.textContent = message;
+  }
   row.append(label, text);
   el.conversationLog.append(row);
   el.conversationLog.scrollTop = el.conversationLog.scrollHeight;
