@@ -36,7 +36,7 @@ const start = (x = 2, y = 1, grid = 5) => (engine) => {
 
 function activity(title, prompt, solution, checks, options = {}) {
   return {
-    title, prompt, starterCode: options.starter || `# ${prompt}\n`, solutionCode: `${solution.trim()}\n`,
+    title, prompt, merchantMessage: options.merchantMessage, starterCode: options.starter || `# ${prompt}\n`, solutionCode: `${solution.trim()}\n`,
     commands: options.commands || solution.trim().split('\n').filter(Boolean).slice(0, 4),
     objectives: checks.map((check, index) => ({ id: `${title}-${index}`, ...check })),
     hints: [options.hint || `Try these commands: <code>${solution.trim().split('\n')[0]}</code>`],
@@ -68,11 +68,11 @@ const recipe = (body) => `# Follow the path one command at a time.\n${body}`;
 export const SIMPLE_TOPICS = [
   topic(1, 'foundations', 'Chat with the Merchant', 'print()', 'Reply to each message with print().',
     '<p>The Merchant reads what Python prints. Put your answer in quotes: <code>print("Hello!")</code>. Each activity asks for a particular reply.</p>', [
-    activity('Say hello', 'Merchant: Hello, farmer! Reply with Hello!', 'print("Hello!")', [printCall, msg('Hello')], { setup: merchant, starter: '# Merchant: Hello, farmer!\nprint("Hello!")\n' }),
-    activity('Tell your name', 'Merchant: What is your name? Print My name is Pip.', 'print("My name is Pip")', [printCall, msg('My name is Pip')], { setup: merchant }),
-    activity('Tell your age', 'Merchant: How old are you? Print I am 10 years old.', 'print("I am 10 years old")', [printCall, msg('I am 10 years old')], { setup: merchant }),
-    activity('Share a favorite', 'Merchant: What is your favorite crop? Print My favorite crop is carrots.', 'print("My favorite crop is carrots")', [printCall, msg('My favorite crop is carrots')], { setup: merchant }),
-    activity('Finish the chat', 'Reply with your name, age, favorite crop, and Thank you on separate lines.', 'print("My name is Pip")\nprint("I am 10 years old")\nprint("My favorite crop is carrots")\nprint("Thank you")', [msg('My name is Pip'), msg('I am 10 years old'), msg('favorite crop'), msg('Thank you')], { setup: merchant }),
+    activity('Say hello', 'Merchant: Hello, farmer! Reply with Hello!', 'print("Hello!")', [printCall, msg('Hello')], { setup: merchant, merchantMessage: 'Hello, farmer!', starter: '# Merchant: Hello, farmer!\nprint("Hello!")\n' }),
+    activity('Tell your name', 'Merchant: What is your name? Print My name is Pip.', 'print("My name is Pip")', [printCall, msg('My name is Pip')], { setup: merchant, merchantMessage: 'What is your name?' }),
+    activity('Tell your age', 'Merchant: How old are you? Print I am 10 years old.', 'print("I am 10 years old")', [printCall, msg('I am 10 years old')], { setup: merchant, merchantMessage: 'How old are you?' }),
+    activity('Share a favorite', 'Merchant: What is your favorite crop? Print My favorite crop is carrots.', 'print("My favorite crop is carrots")', [printCall, msg('My favorite crop is carrots')], { setup: merchant, merchantMessage: 'What is your favorite crop?' }),
+    activity('Finish the chat', 'Reply with your name, age, favorite crop, and Thank you on separate lines.', 'print("My name is Pip")\nprint("I am 10 years old")\nprint("My favorite crop is carrots")\nprint("Thank you")', [msg('My name is Pip'), msg('I am 10 years old'), msg('favorite crop'), msg('Thank you')], { setup: merchant, merchantMessage: 'Tell me about yourself!' }),
   ]),
   topic(2, 'foundations', 'Move Like Turtle', 'move()', 'Move one farm block with each command.',
     '<p><code>move(East)</code>, <code>move(West)</code>, <code>move(North)</code>, and <code>move(South)</code> each move one block. Directions are words without quotes.</p>', [

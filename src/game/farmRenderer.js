@@ -29,6 +29,10 @@ export class FarmRenderer {
     this.onHoverTile = options.onHoverTile || null;
     this.merchantSpeech = '';
     this.merchantSpeechUntil = 0;
+    this.conversationMode = false;
+    this.conversationPrompt = '';
+    this.farmerSpeech = '';
+    this.farmerSpeechUntil = 0;
 
     this.width = 600;
     this.height = 500;
@@ -64,6 +68,22 @@ export class FarmRenderer {
   showMerchantSpeech(text) {
     this.merchantSpeech = String(text || '').slice(0, 56);
     this.merchantSpeechUntil = this.time + 3.6;
+  }
+
+  setConversationMode(active) {
+    this.conversationMode = active;
+    this.setAvatar(active ? 'human' : 'ai_farmer');
+  }
+
+  setConversationPrompt(text) {
+    this.conversationPrompt = String(text || '');
+    this.merchantSpeech = '';
+    this.farmerSpeech = '';
+  }
+
+  showFarmerSpeech(text) {
+    this.farmerSpeech = String(text || '').slice(0, 56);
+    this.farmerSpeechUntil = this.time + 4.0;
   }
 
   _generateDecorTufts() {
@@ -263,6 +283,10 @@ export class FarmRenderer {
   render(dt) {
     this.time += dt;
     this._computeLayout();
+    if (this.conversationMode) {
+      this._drawConversation();
+      return;
+    }
 
     const moveT = clamp((this.time - this.workerVis.moveStart) / this.workerVis.moveDuration, 0, 1);
     const eased = easeOutCubic(moveT);
@@ -317,6 +341,71 @@ export class FarmRenderer {
     this._drawParticles(ctx);
     this._drawPopups(ctx);
     this._drawSpeechBubble(ctx);
+  }
+
+  _drawConversation() {
+    const ctx = this.ctx;
+    const { width: w, height: h } = this;
+    const scale = Math.min(w / 180, h / 95);
+    const background = ctx.createLinearGradient(0, 0, 0, h);
+    background.addColorStop(0, '#f6e9d1');
+    background.addColorStop(1, '#e4c89d');
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, w, h);
+
+    const people = [w * 0.3, w * 0.7];
+    for (const x of people) {
+      ctx.fillStyle = 'rgba(75, 49, 28, 0.15)';
+      ctx.beginPath();
+      ctx.ellipse(x, h * 0.81, 35 * scale, 6 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(people[0], h * 0.8);
+    ctx.scale(scale, scale);
+    this._drawFarmerSprite(ctx, Directions.South, 0, null, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(people[1], h * 0.8);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#b75f3e';
+    roundedRect(ctx, -11, -11, 22, 22, 5);
+    ctx.fill();
+    ctx.fillStyle = '#f4cfa9';
+    ctx.beginPath();
+    ctx.arc(0, -19, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3d6b4a';
+    roundedRect(ctx, -12, -30, 24, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = '#25221d';
+    ctx.beginPath();
+    ctx.arc(-4, -20, 1.4, 0, Math.PI * 2);
+    ctx.arc(4, -20, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const merchantLine = this.merchantSpeech && this.time < this.merchantSpeechUntil
+      ? this.merchantSpeech : this.conversationPrompt;
+    const bubbles = [this.time < this.farmerSpeechUntil ? this.farmerSpeech : '', merchantLine];
+    bubbles.forEach((line, index) => {
+      if (!line) return;
+      const bw = Math.min(w * 0.4, 260);
+      const x = clamp(people[index] - bw / 2, 8, w - bw - 8);
+      const y = Math.max(12, h * 0.8 - 40 * scale - 46);
+      ctx.fillStyle = index ? '#fff7e8' : '#f4fff6';
+      ctx.strokeStyle = '#b9a98d';
+      roundedRect(ctx, x, y, bw, 40, 11);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#24312a';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${index ? 'Merchant' : 'Farmer'}: ${line}`, x + bw / 2, y + 20, bw - 16);
+    });
   }
 
   _drawMeadowBackdrop(ctx) {

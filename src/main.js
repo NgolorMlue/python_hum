@@ -381,6 +381,10 @@ function prepareStageBoard(activity) {
     activity.setup(engine);
   }
   engine.resetStats();
+  const chatting = activity?.topicId === 'topic-1';
+  renderer.setConversationMode(chatting);
+  renderer.setConversationPrompt(activity?.merchantMessage || '');
+  document.querySelector('.canvas-diorama')?.classList.toggle('conversation-mode', chatting);
   renderer.syncWorkerImmediate();
   updateInventoryUI();
   updateTelemetry();
@@ -774,7 +778,7 @@ function selectActivity(topicIdx, actIdx, goToCode = false) {
   if (state.activeTab === 'market') refreshMarketView();
   if (goToCode) switchTab('code');
   appendConsoleEntry(el.consoleLog, 'system', `Loaded Stage ${activity.codeLabel}: ${activity.title}`);
-  if (topicIdx === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${activity.prompt}`);
+  if (topicIdx === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${activity.merchantMessage}`);
   schedulePersist();
 }
 
@@ -811,6 +815,7 @@ const runner = new PythonRunner(engine, {
         state.stdoutLines.push(cleaned);
         if (state.stdoutLines.length > 200) state.stdoutLines.shift();
         appendConsoleEntry(el.consoleLog, 'stdout', cleaned);
+        if (state.activeTopicIndex === 0) renderer.showFarmerSpeech(cleaned);
         if (state.activeTopicIndex === 0 && cleaned.trim().length >= 3) {
           const reply = generateMerchantReply(cleaned);
           renderer.showMerchantSpeech(reply);
@@ -1062,7 +1067,7 @@ function frame(now) {
 prepareStageBoard(initActivity);
 updateRuntimeControls();
 evaluateObjectives();
-if (state.activeTopicIndex === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${initActivity.prompt}`);
+if (state.activeTopicIndex === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${initActivity.merchantMessage}`);
 appendConsoleEntry(el.consoleLog, 'system', 'Loading local Python WebAssembly…');
 if (!state.tutorialDone) {
   setTimeout(() => tutorial.open(0), 250);
