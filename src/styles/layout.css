@@ -264,6 +264,34 @@
 .conversation-speaker { color: #6b684f; }
 .conversation-text { font-size: clamp(13px, 1.2vw, 16px); overflow-wrap: anywhere; }
 
+.conversation-choices {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: min(680px, 100%);
+  padding: 10px 14px;
+  border: 1px solid #d4bd98;
+  border-radius: 16px;
+  background: rgba(255, 250, 239, 0.96);
+  box-shadow: 0 8px 24px rgba(91, 64, 34, 0.12);
+  color: #526b56;
+  font: 700 11px var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.conversation-choice {
+  padding: 6px 11px;
+  border: 1px solid #d7bc88;
+  border-radius: 999px;
+  background: #fff9eb;
+  color: #3a4d3c;
+  font: 600 13px var(--font-body);
+  letter-spacing: normal;
+}
+
 .farm-stage.is-chatting .telemetry-strip,
 .farm-stage.is-chatting #speed-control {
   display: none;
