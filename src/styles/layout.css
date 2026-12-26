@@ -284,12 +284,13 @@
 
 .conversation-choice {
   padding: 6px 11px;
-  border: 1px solid #d7bc88;
+  border: 2px solid #d99426;
   border-radius: 999px;
-  background: #fff9eb;
-  color: #3a4d3c;
+  background: #fff0b5;
+  color: #60340c;
   font: 600 13px var(--font-body);
   letter-spacing: normal;
+  box-shadow: 0 2px 6px rgba(135, 78, 12, 0.16);
 }
 
 .farm-stage.is-chatting .telemetry-strip,
