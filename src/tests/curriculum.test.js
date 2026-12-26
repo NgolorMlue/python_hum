@@ -58,6 +58,23 @@ test('print stages ask a visible Merchant question and leave the reply for stude
   }
 });
 
+test('the two chat topics ask different questions and reply in the Merchant’s voice', () => {
+  const first = TOPICS[0].activities.map((activity) => activity.merchantMessage);
+  const second = TOPICS[1].activities.map((activity) => activity.merchantMessage);
+  assert.equal(new Set([...first, ...second]).size, 10);
+  for (const message of [...first, ...second]) {
+    assert.doesNotMatch(message, /\b(?:choose|print|variable|code|any .* is okay)\b/i);
+  }
+  const breakfast = TOPICS[1].activities[0];
+  const reply = checkChatAnswer(breakfast, {
+    code: 'breakfast = "Noodles"\nprint(breakfast)',
+    stdoutLines: ['Noodles'],
+    userMeta: { primitives: { breakfast: 'Noodles' } },
+  });
+  assert.equal(reply.done, true);
+  assert.match(reply.feedback, /Noodles/);
+});
+
 test('chat keeps students on topic, teaches required choices, and accepts personal answers', () => {
   const greeting = TOPICS[0].activities[0];
   assert.equal(checkChatAnswer(greeting, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).done, false);
@@ -72,11 +89,11 @@ test('chat keeps students on topic, teaches required choices, and accepts person
   assert.equal(checkChatAnswer(TOPICS[0].activities[2], { code: 'print("12")', stdoutLines: ['12'], userMeta: {} }).done, true);
 
   const variableActivity = TOPICS[1].activities[0];
-  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint(favorite_crop)', stdoutLines: ['Carrot'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, true);
-  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Potato"\nprint(favorite_crop)', stdoutLines: ['Potato'], userMeta: { primitives: { favorite_crop: 'Potato' } } }).done, true);
-  assert.match(checkChatCode(variableActivity, 'favorite_crop = "Potato"\nmove(East)\nprint(favorite_crop)'), /Stay with this activity/);
-  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint("Carrot")', stdoutLines: ['Carrot'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, false);
-  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint(favorite_crop)', stdoutLines: ['Wheat'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, false);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'breakfast = "Pancakes"\nprint(breakfast)', stdoutLines: ['Pancakes'], userMeta: { primitives: { breakfast: 'Pancakes' } } }).done, true);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'breakfast = "Noodles"\nprint(breakfast)', stdoutLines: ['Noodles'], userMeta: { primitives: { breakfast: 'Noodles' } } }).done, true);
+  assert.match(checkChatCode(variableActivity, 'breakfast = "Noodles"\nmove(East)\nprint(breakfast)'), /Stay with this activity/);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'breakfast = "Pancakes"\nprint("Pancakes")', stdoutLines: ['Pancakes'], userMeta: { primitives: { breakfast: 'Pancakes' } } }).done, false);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'breakfast = "Pancakes"\nprint(breakfast)', stdoutLines: ['Eggs'], userMeta: { primitives: { breakfast: 'Pancakes' } } }).done, false);
 });
 
 test('All 75 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
