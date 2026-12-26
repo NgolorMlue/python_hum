@@ -30,7 +30,7 @@ export const TUTORIAL_STEPS = Object.freeze([
     body: 'Click the big orange Run button to execute your code and watch Pip and the Merchant react live in 3D!',
     bullets: [
       'Every run starts cleanly from the stage starting spot.',
-      'Try Stage 1.1 right now to say hello to the Merchant!',
+      'Type Hello! between the quotes in Stage 1.1, then press Run.',
     ],
     prefer: 'bottom',
     hasRunAction: true,

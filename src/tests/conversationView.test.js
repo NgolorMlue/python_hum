@@ -3,7 +3,7 @@ import test from 'node:test';
 import { FarmRenderer3D } from '../game/farmRenderer3D.js';
 
 test('print scene shows only farmer and merchant, then restores the farm', () => {
-  const merchant = { position: { x: 0 }, visible: true };
+  const merchant = { position: { x: 0 }, scale: { setScalar() {} }, visible: true };
   const stall = { visible: true };
   const groups = Array.from({ length: 7 }, () => ({ visible: true }));
   const view = Object.create(FarmRenderer3D.prototype);
