@@ -4,11 +4,9 @@ import {
   TIERS,
   stripPythonComments,
 } from './helpers.js';
-import { TIER1_TOPICS } from './tier1Topics.js';
-import { TIER2_TOPICS } from './tier2Topics.js';
-import { TIER3_TOPICS } from './tier3Topics.js';
+import { SIMPLE_TOPICS } from './simpleTopics.js';
 
-const RAW_TOPICS = [...TIER1_TOPICS, ...TIER2_TOPICS, ...TIER3_TOPICS];
+const RAW_TOPICS = SIMPLE_TOPICS;
 
 let runningGlobalIndex = 0;
 

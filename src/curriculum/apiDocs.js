@@ -34,8 +34,13 @@ export const API_DOC_SECTIONS = [
     items: [
       {
         sig: 'move(direction)',
-        desc: 'Hover 1 tile North, East, South, or West. Edges wrap seamlessly.',
+        desc: 'Move 1 block North, East, South, or West. Edges wrap around.',
         example: 'move(North)',
+      },
+      {
+        sig: 'plow()',
+        desc: 'Turn the grassy block under Pip into soil. Calling it again leaves the soil ready.',
+        example: 'plow()',
       },
       {
         sig: 'harvest()',
@@ -112,14 +117,11 @@ export const API_DOC_SECTIONS = [
   {
     title: 'Python Learning Ladder Cheat Sheet',
     items: [
-      { sig: '1. print() & # Comments', desc: 'Chat with the Merchant and leave notes.', example: 'print("Hello Merchant!")  # note' },
-      { sig: '2. Variables (Baskets)', desc: 'Store harvested crops in named baskets.', example: 'wheat_basket = 0\nwheat_basket = wheat_basket + 1' },
-      { sig: '3. Data Types', desc: 'str, int, float, bool — inspect with type().', example: 'name = "Carrot"  # str\ncount = 2        # int\nprice = 2.0      # float\nopen_now = True  # bool' },
-      { sig: '4. Math & f-strings', desc: 'Compute profits with +, -, *, +=.', example: 'profit = 6 - 2\nprint(f"Profit: {profit}g")' },
-      { sig: '5. if / elif / else', desc: 'Make smart farm decisions.', example: 'if num_seeds(Entities.Carrot) > 0:\n    plant(Entities.Carrot)' },
-      { sig: '6–8. while, for & Nested Loops', desc: 'Repeat chores and patrol the 2D valley.', example: 'for x in range(size):\n    for y in range(size):\n        move(North)\n    move(East)' },
-      { sig: '9. Functions (def)', desc: 'Build reusable AI Farmer skills.', example: 'def restock():\n    buy_seed(Entities.Carrot, 2)' },
-      { sig: '10–11. Lists ([]) & Dicts ({})', desc: 'Track Mega-Pumpkin patches & Sunflower petals.', example: 'patch = [(1, 1), (1, 2)]\npetals = {(1, 1): 12}' },
+      { sig: '1. print()', desc: 'Reply to the Merchant.', example: 'print("My name is Pip")' },
+      { sig: '2. move(), plow(), harvest()', desc: 'Move one block and work the field.', example: 'move(North)\nplow()\nharvest()' },
+      { sig: '3. Variables and types', desc: 'Use a basket number and a crop name.', example: 'basket = 0\ncrop = "wheat"\nbasket = basket + 1' },
+      { sig: '4. Choices', desc: 'Use if, elif, else, comparisons, and logic.', example: 'if can_harvest() and basket < 3:\n    harvest()' },
+      { sig: '5. Lists and loops', desc: 'Repeat farm actions and store a row of crops.', example: 'crops = ["wheat", "wheat"]\nfor crop in crops:\n    print(crop)' },
     ],
   },
 ];

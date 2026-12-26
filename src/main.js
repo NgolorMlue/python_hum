@@ -78,13 +78,15 @@ const state = {
   runnerState: 'loading',
   runtimeVersion: '3.12',
   runtimeMode: 'sab',
-  lastMerchantReplyAt: 0,
   runPassedStage: false,
   lastVictoryInfo: null,
 };
 
 function generateMerchantReply(text) {
   const lower = String(text || '').toLowerCase();
+  if (/my name is/.test(lower)) return 'Nice to meet you, Pip! How old are you?';
+  if (/years old/.test(lower)) return 'Thanks for sharing! What is your favorite crop?';
+  if (/favorite crop/.test(lower)) return 'Carrots are a fine choice!';
   if (/thank|bye|done|yay|awesome|great/.test(lower)) {
     return 'Happy farming! Come back anytime!';
   }
@@ -485,7 +487,7 @@ function evaluateObjectives() {
   const activity = getActiveActivity();
   const ctx = {
     engine,
-    code: `${state.files['main.py']}\n${state.files['helpers.py']}`,
+    code: state.files['main.py'],
     stdoutCount: state.stdoutCount,
     stdoutLines: state.stdoutLines,
     userMeta: state.userMeta,
@@ -772,6 +774,7 @@ function selectActivity(topicIdx, actIdx, goToCode = false) {
   if (state.activeTab === 'market') refreshMarketView();
   if (goToCode) switchTab('code');
   appendConsoleEntry(el.consoleLog, 'system', `Loaded Stage ${activity.codeLabel}: ${activity.title}`);
+  if (topicIdx === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${activity.prompt}`);
   schedulePersist();
 }
 
@@ -808,14 +811,10 @@ const runner = new PythonRunner(engine, {
         state.stdoutLines.push(cleaned);
         if (state.stdoutLines.length > 200) state.stdoutLines.shift();
         appendConsoleEntry(el.consoleLog, 'stdout', cleaned);
-        const now = performance.now();
-        if (cleaned.trim().length >= 3 && now - state.lastMerchantReplyAt > 1200) {
-          state.lastMerchantReplyAt = now;
+        if (state.activeTopicIndex === 0 && cleaned.trim().length >= 3) {
           const reply = generateMerchantReply(cleaned);
           renderer.showMerchantSpeech(reply);
-          if (state.activeTopicIndex === 0) {
-            appendConsoleEntry(el.consoleLog, 'success', `[Merchant] ${reply}`);
-          }
+          appendConsoleEntry(el.consoleLog, 'success', `[Merchant] ${reply}`);
         }
         evaluateObjectives();
       }
@@ -843,6 +842,7 @@ const runner = new PythonRunner(engine, {
           'buy_seed',
           'sell',
           'till',
+          'plow',
           'plant',
           'harvest',
           'mega_harvest',
@@ -1062,6 +1062,7 @@ function frame(now) {
 prepareStageBoard(initActivity);
 updateRuntimeControls();
 evaluateObjectives();
+if (state.activeTopicIndex === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${initActivity.prompt}`);
 appendConsoleEntry(el.consoleLog, 'system', 'Loading local Python WebAssembly…');
 if (!state.tutorialDone) {
   setTimeout(() => tutorial.open(0), 250);
