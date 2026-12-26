@@ -10,6 +10,7 @@ import {
   getTopicMastery,
 } from './curriculum/lessons.js';
 import { Items } from './game/constants.js';
+import { checkChatAnswer } from './curriculum/simpleTopics.js';
 import { FarmEngine } from './game/farmEngine.js';
 import { FarmRenderer } from './game/farmRenderer.js';
 import { FarmRenderer3D } from './game/farmRenderer3D.js';
@@ -19,6 +20,7 @@ import { CodeEditor } from './ui/editor.js';
 import { ICONS } from './ui/icons.js';
 import {
   appendConsoleEntry,
+  explainPythonError,
   renderLessonsPanel,
   renderMarketPanel,
   renderMissionBar,
@@ -81,32 +83,6 @@ const state = {
   runPassedStage: false,
   lastVictoryInfo: null,
 };
-
-function generateMerchantReply(text) {
-  const lower = String(text || '').toLowerCase();
-  if (/my name is/.test(lower)) return 'Nice to meet you, Pip! How old are you?';
-  if (/years old/.test(lower)) return 'Thanks for sharing! What is your favorite crop?';
-  if (/favorite crop/.test(lower)) return 'Carrots are a fine choice!';
-  if (/thank|bye|done|yay|awesome|great/.test(lower)) {
-    return 'Happy farming! Come back anytime!';
-  }
-  if (/seed|sell|shop|buy|price|cost|crop/.test(lower)) {
-    return 'I sell Carrot (2g), Sunflower (4g), Pumpkin (5g) & Wheat (1g)!';
-  }
-  if (/hi|hello|hey|greet|morning|howdy/.test(lower)) {
-    return 'Howdy, Pip! Welcome to my Market Stall!';
-  }
-  if (/basket|wheat|harvest/.test(lower)) {
-    return 'Bring me ripe crops anytime — I pay good Coins!';
-  }
-  if (/wood|tree|chop/.test(lower)) {
-    return 'Timber sells for 3g — or save it for your Cabin!';
-  }
-  if (/water|river/.test(lower)) {
-    return 'Fresh River water makes crops grow 5× faster!';
-  }
-  return `Loud and clear! "${String(text).trim().slice(0, 28)}"`;
-}
 
 const sound = new SoundEngine();
 sound.setMuted(state.muted);
@@ -174,6 +150,7 @@ app.innerHTML = `
             <span class="conversation-progress" id="conversation-progress"></span>
           </div>
           <div class="conversation-log" id="conversation-log" role="log" aria-live="polite"></div>
+          <div class="conversation-choices" id="conversation-choices"></div>
         </div>
         <div class="canvas-overlay-badge" id="farm-badge">Stage 1.1 · (1, 0)</div>
         <div class="canvas-compass" aria-hidden="true" title="3D Compass">
@@ -282,6 +259,7 @@ const el = {
   consoleStatus: document.getElementById('console-status'),
   consoleLog: document.getElementById('console-log'),
   conversationLog: document.getElementById('conversation-log'),
+  conversationChoices: document.getElementById('conversation-choices'),
   conversationProgress: document.getElementById('conversation-progress'),
   lessonsScroll: document.getElementById('lessons-scroll'),
   marketScroll: document.getElementById('market-scroll'),
@@ -405,14 +383,22 @@ function prepareStageBoard(activity) {
     activity.setup(engine);
   }
   engine.resetStats();
-  const chatting = activity?.topicId === 'topic-1';
+  const chatting = Boolean(activity?.chatChoices);
   renderer.setConversationMode(chatting);
   document.querySelector('.canvas-diorama')?.classList.toggle('conversation-mode', chatting);
   document.querySelector('.farm-stage')?.classList.toggle('is-chatting', chatting);
   if (chatting) {
-    el.conversationProgress.textContent = `${activity.activityNumber} of ${TOPICS[0].activities.length}`;
+    el.conversationProgress.textContent = `${activity.activityNumber} of ${getActiveTopic().activities.length}`;
     el.conversationLog.replaceChildren();
     appendConversationMessage('Merchant', activity.merchantMessage);
+    const label = document.createElement('span');
+    label.textContent = 'CHOOSE ONE';
+    el.conversationChoices.replaceChildren(label, ...activity.chatChoices.map((choice) => {
+      const chip = document.createElement('span');
+      chip.className = 'conversation-choice';
+      chip.textContent = choice;
+      return chip;
+    }));
   }
   renderer.syncWorkerImmediate();
   updateInventoryUI();
@@ -845,14 +831,8 @@ const runner = new PythonRunner(engine, {
         state.stdoutLines.push(cleaned);
         if (state.stdoutLines.length > 200) state.stdoutLines.shift();
         appendConsoleEntry(el.consoleLog, 'stdout', cleaned);
-        if (state.activeTopicIndex === 0) {
+        if (getActiveActivity().chatChoices) {
           appendConversationMessage('Farmer', cleaned);
-        }
-        if (state.activeTopicIndex === 0 && cleaned.trim().length >= 3) {
-          const reply = generateMerchantReply(cleaned);
-          renderer.showMerchantSpeech(reply);
-          appendConversationMessage('Merchant', reply);
-          appendConsoleEntry(el.consoleLog, 'success', `[Merchant] ${reply}`);
         }
         evaluateObjectives();
       }
@@ -920,10 +900,22 @@ const runner = new PythonRunner(engine, {
     sound.play('error');
     editor.setErrorLine(errorObj?.line || null);
     appendConsoleEntry(el.consoleLog, 'error', `Stopped with ${errorObj?.type || 'Error'}:`, errorObj);
+    if (getActiveActivity().chatChoices) {
+      const line = errorObj?.line ? ` on line ${errorObj.line}` : '';
+      const reply = `Your code has a ${errorObj?.type || 'Python error'}${line}. ${explainPythonError(errorObj)}`;
+      appendConversationMessage('Merchant', reply);
+      renderer.showMerchantSpeech(reply);
+    }
   },
   onRunComplete: ({ stopped, userMeta }) => {
     if (userMeta) {
       state.userMeta = userMeta;
+    }
+    const chatActivity = getActiveActivity();
+    if (!stopped && userMeta && chatActivity.chatChoices) {
+      const answer = checkChatAnswer(chatActivity, { code: state.files['main.py'], stdoutLines: state.stdoutLines, userMeta });
+      appendConversationMessage('Merchant', answer.feedback);
+      renderer.showMerchantSpeech(answer.feedback);
     }
     appendConsoleEntry(
       el.consoleLog,

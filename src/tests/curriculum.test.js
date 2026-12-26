@@ -14,6 +14,7 @@ import {
 } from '../curriculum/lessons.js';
 import { ACTION_BASE_DURATIONS } from '../game/constants.js';
 import { FarmEngine } from '../game/farmEngine.js';
+import { checkChatAnswer } from '../curriculum/simpleTopics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BOOTSTRAP_PATH = path.resolve(__dirname, '../python/pythonBootstrap.py');
@@ -55,6 +56,19 @@ test('print stages ask a visible Merchant question and leave the reply for stude
     assert.match(activity.starterCode, /print\(""\)/);
     assert.doesNotMatch(activity.starterCode, /print\("(?:Hello|My name|I am|My favorite|Thank you)/);
   }
+});
+
+test('chat choices reject unknown answers and variable replies must print their stored value', () => {
+  const printActivity = TOPICS[0].activities[3];
+  assert.equal(checkChatAnswer(printActivity, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).done, false);
+  assert.match(checkChatAnswer(printActivity, { code: 'print("Potato")', stdoutLines: ['Potato'], userMeta: {} }).feedback, /try again/i);
+  assert.equal(checkChatAnswer(printActivity, { code: 'print("Wheat")', stdoutLines: ['Wheat'], userMeta: {} }).done, true);
+
+  const variableActivity = TOPICS[1].activities[0];
+  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint(favorite_crop)', stdoutLines: ['Carrot'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, true);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Potato"\nprint(favorite_crop)', stdoutLines: ['Potato'], userMeta: { primitives: { favorite_crop: 'Potato' } } }).done, false);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint("Carrot")', stdoutLines: ['Carrot'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, false);
+  assert.equal(checkChatAnswer(variableActivity, { code: 'favorite_crop = "Carrot"\nprint(favorite_crop)', stdoutLines: ['Wheat'], userMeta: { primitives: { favorite_crop: 'Carrot' } } }).done, false);
 });
 
 test('All 75 starterCode and solutionCode scripts compile cleanly in Python 3', () => {

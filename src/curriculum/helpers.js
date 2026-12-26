@@ -2,7 +2,7 @@ export const TIERS = Object.freeze([
   {
     id: 'foundations',
     name: 'Tier 1 · First Farm Steps',
-    subtitle: 'Chat with print(), move one block at a time, plow, harvest, and fill a basket',
+    subtitle: 'Chat with print() and variables, then move, plow, and harvest',
   },
   {
     id: 'control',

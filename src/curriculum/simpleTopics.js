@@ -36,9 +36,11 @@ const start = (x = 2, y = 1, grid = 5) => (engine) => {
 
 function activity(title, prompt, solution, checks, options = {}) {
   return {
-    title, prompt, merchantMessage: options.merchantMessage, starterCode: options.starter || `# ${prompt}\n`, solutionCode: `${solution.trim()}\n`,
+    title, prompt, merchantMessage: options.merchantMessage, chatChoices: options.chatChoices,
+    chatVariable: options.chatVariable, chatRequireChange: options.chatRequireChange,
+    starterCode: options.starter || `# ${prompt}\n`, solutionCode: `${solution.trim()}\n`,
     commands: options.commands || solution.trim().split('\n').filter(Boolean).slice(0, 4),
-    objectives: checks.map((check, index) => ({ id: `${title}-${index}`, ...check })),
+    objectives: [...checks, ...(options.chatChoices ? [{ label: 'Reply with a choice', check: (ctx) => yes(checkChatAnswer({ chatChoices: options.chatChoices, chatVariable: options.chatVariable, chatRequireChange: options.chatRequireChange }, ctx).done) }] : [])].map((check, index) => ({ id: `${title}-${index}`, ...check })),
     hints: [options.hint || `Try these commands: <code>${solution.trim().split('\n')[0]}</code>`],
     victoryText: options.victory || `${title} complete!`,
     setup: options.setup || start(), rewards: options.rewards || {},
@@ -65,16 +67,44 @@ const forCall = codeHas(/\bfor\s+\w+\s+in\s+/, 'Use for');
 const whileCall = codeHas(/\bwhile\s+[^\n]+:/, 'Use while');
 const recipe = (body) => `# Follow the path one command at a time.\n${body}`;
 
+export function checkChatAnswer(activity, ctx) {
+  if (!activity.chatChoices || !ctx.userMeta) return { done: false, feedback: '' };
+  const choices = activity.chatChoices;
+  const lines = ctx.stdoutLines.map((line) => String(line).trim()).filter(Boolean);
+  const expected = activity.chatRequireChange ? 2 : 1;
+  const retry = `Choose ${choices.join(', ')} and try again.`;
+  if (lines.length !== expected) return { done: false, feedback: `I need ${expected === 1 ? 'one printed answer' : 'two printed answers'}. ${retry}` };
+  if (lines.some((line) => !choices.includes(line))) return { done: false, feedback: `I don't understand that answer. ${retry}` };
+  if (!activity.chatVariable) return { done: true, feedback: 'I understand. Nice reply!' };
+  const name = activity.chatVariable;
+  const value = ctx.userMeta.primitives?.[name];
+  if (typeof value !== 'string') return { done: false, feedback: `Make a word basket named ${name}, then print(${name}).` };
+  if (!choices.includes(value)) return { done: false, feedback: `The value in ${name} is outside my choices. ${retry}` };
+  if (!new RegExp(`\\bprint\\s*\\(\\s*${name}\\s*\\)`).test(ctx.code)) return { done: false, feedback: `Print the basket with print(${name}) so I can read it.` };
+  if (lines.at(-1) !== value) return { done: false, feedback: `Your printed answer should match what is in ${name}. Try again.` };
+  if (activity.chatRequireChange && lines[0] === lines[1]) return { done: false, feedback: `Change ${name} to a different choice before printing it again.` };
+  return { done: true, feedback: `Got it! ${value} is one of my choices.` };
+}
+
+
 export const SIMPLE_TOPICS = [
-  topic(1, 'foundations', 'Chat with the Merchant', 'print()', 'Reply to each message with print().',
-    '<p>The Merchant reads what Python prints. Put your answer in quotes: <code>print("Hello!")</code>. Each activity asks for a particular reply.</p>', [
-    activity('Say hello', 'Reply with Hello! using print().', 'print("Hello!")', [printCall, msg('Hello')], { setup: merchant, merchantMessage: 'Hello, farmer!', starter: '# Reply to the Merchant.\nprint("")\n' }),
-    activity('Tell your name', 'Reply with My name is Pip using print().', 'print("My name is Pip")', [printCall, msg('My name is Pip')], { setup: merchant, merchantMessage: 'What is your name?', starter: '# Type your reply between the quotes.\nprint("")\n' }),
-    activity('Tell your age', 'Reply with I am 10 years old using print().', 'print("I am 10 years old")', [printCall, msg('I am 10 years old')], { setup: merchant, merchantMessage: 'How old are you?', starter: '# Type your reply between the quotes.\nprint("")\n' }),
-    activity('Share a favorite', 'Reply with My favorite crop is carrots using print().', 'print("My favorite crop is carrots")', [printCall, msg('My favorite crop is carrots')], { setup: merchant, merchantMessage: 'What is your favorite crop?', starter: '# Type your reply between the quotes.\nprint("")\n' }),
-    activity('Finish the chat', 'Print your name, age, favorite crop, and Thank you on separate lines.', 'print("My name is Pip")\nprint("I am 10 years old")\nprint("My favorite crop is carrots")\nprint("Thank you")', [msg('My name is Pip'), msg('I am 10 years old'), msg('favorite crop'), msg('Thank you')], { setup: merchant, merchantMessage: 'Tell me about yourself!', starter: '# Write four print() lines for your reply.\nprint("")\n' }),
+  topic(1, 'foundations', 'Chat with the Merchant', 'print()', 'Choose a reply and say it with print().',
+    '<p>Choose one of the Merchant’s answers. Put it inside quotes: <code>print("Hello!")</code>. Run your code to send the reply.</p>', [
+    activity('Say hello', 'Choose a greeting and print it.', 'print("Hello!")', [printCall], { setup: merchant, merchantMessage: 'Hello, farmer! Choose a greeting.', chatChoices: ['Hello!', 'Hi!', 'Good morning!'], starter: '# Choose a greeting.\nprint("")\n' }),
+    activity('Tell your name', 'Choose a name and print it.', 'print("Pip")', [printCall], { setup: merchant, merchantMessage: 'What is your name? Choose one.', chatChoices: ['Pip', 'Ada', 'Sam'], starter: '# Print one of the names.\nprint("")\n' }),
+    activity('Tell your age', 'Choose an age and print it.', 'print("10")', [printCall], { setup: merchant, merchantMessage: 'How old are you? Choose one.', chatChoices: ['8', '9', '10'], starter: '# Print one of the ages.\nprint("")\n' }),
+    activity('Share a favorite', 'Choose a crop and print it.', 'print("Carrot")', [printCall], { setup: merchant, merchantMessage: 'What is your favorite crop? Choose one.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], starter: '# Print one of the crops.\nprint("")\n' }),
+    activity('Finish the chat', 'Choose a goodbye and print it.', 'print("Thank you!")', [printCall], { setup: merchant, merchantMessage: 'It was lovely chatting! Choose a reply.', chatChoices: ['Bye!', 'Thank you!', 'See you!'], starter: '# Print one goodbye.\nprint("")\n' }),
   ]),
-  topic(2, 'foundations', 'Move Like Turtle', 'move()', 'Move one farm block with each command.',
+  topic(2, 'foundations', 'Chat with Variables', 'variables', 'Keep a choice in a variable, then print it to the Merchant.',
+    '<p>A variable is a named basket for a value. Choose one answer, store it like <code>favorite_crop = "Carrot"</code>, then send it with <code>print(favorite_crop)</code>.</p>', [
+    activity('Favorite crop basket', 'Choose a crop, put it in favorite_crop, and print the variable.', 'favorite_crop = "Carrot"\nprint(favorite_crop)', [], { setup: merchant, merchantMessage: 'What is your favorite crop?', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatVariable: 'favorite_crop', starter: '# Pick one crop.\nfavorite_crop = ""\nprint(favorite_crop)\n' }),
+    activity('Favorite animal basket', 'Choose an animal, put it in favorite_animal, and print the variable.', 'favorite_animal = "Cow"\nprint(favorite_animal)', [], { setup: merchant, merchantMessage: 'What is your favorite farm animal?', chatChoices: ['Cow', 'Chicken', 'Sheep'], chatVariable: 'favorite_animal', starter: '# Pick one animal.\nfavorite_animal = ""\nprint(favorite_animal)\n' }),
+    activity('Name basket', 'Choose a name, put it in farmer_name, and print the variable.', 'farmer_name = "Pip"\nprint(farmer_name)', [], { setup: merchant, merchantMessage: 'What name should I call you?', chatChoices: ['Pip', 'Ada', 'Sam'], chatVariable: 'farmer_name', starter: '# Pick one name.\nfarmer_name = ""\nprint(farmer_name)\n' }),
+    activity('Favorite tool basket', 'Choose a tool, put it in favorite_tool, and print the variable.', 'favorite_tool = "Hoe"\nprint(favorite_tool)', [], { setup: merchant, merchantMessage: 'What is your favorite tool?', chatChoices: ['Hoe', 'Watering Can', 'Shovel'], chatVariable: 'favorite_tool', starter: '# Pick one tool.\nfavorite_tool = ""\nprint(favorite_tool)\n' }),
+    activity('Change your mind', 'Print one crop from favorite_crop, change it to another choice, then print it again.', 'favorite_crop = "Wheat"\nprint(favorite_crop)\nfavorite_crop = "Carrot"\nprint(favorite_crop)', [], { setup: merchant, merchantMessage: 'Choose a crop. Then change your mind and tell me your new choice.', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatVariable: 'favorite_crop', chatRequireChange: true, starter: '# Choose, print, change, print.\nfavorite_crop = ""\nprint(favorite_crop)\nfavorite_crop = ""\nprint(favorite_crop)\n' }),
+  ]),
+  topic(3, 'foundations', 'Move Like Turtle', 'move()', 'Move one farm block with each command.',
     '<p><code>move(East)</code>, <code>move(West)</code>, <code>move(North)</code>, and <code>move(South)</code> each move one block. Directions are words without quotes.</p>', [
     activity('One block east', 'Start at (2, 1). Move one block East.', 'move(East)', [moveCall, at(3, 1)], { setup: lane }),
     activity('Two blocks north', 'Start at (2, 1). Move North twice.', 'move(North)\nmove(North)', [count('movesCount', 2), at(2, 3)], { setup: lane }),
@@ -82,7 +112,7 @@ export const SIMPLE_TOPICS = [
     activity('Walk around a square', 'Move East, North, West, South. Return to (2, 1).', 'move(East)\nmove(North)\nmove(West)\nmove(South)', [count('movesCount', 4), at(2, 1)], { setup: lane }),
     activity('Reach the far corner', 'Move from (2, 1) to (4, 3). Four steps total.', 'move(East)\nmove(East)\nmove(North)\nmove(North)', [count('movesCount', 4), at(4, 3)], { setup: lane }),
   ]),
-  topic(3, 'foundations', 'Plow the Field', 'plow()', 'Move to grass and turn it into soil.',
+  topic(4, 'foundations', 'Plow the Field', 'plow()', 'Move to grass and turn it into soil.',
     '<p>Move onto a grassy farm block. Call <code>plow()</code> to make soil. Each action goes on its own line.</p>', [
     activity('First plow', 'Plow the grassy block under your farmer.', 'plow()', [tillCall, count('tilledCount', 1)], { setup: field }),
     activity('Next block', 'Plow your block, move North, and plow again.', 'plow()\nmove(North)\nplow()', [count('tilledCount', 2), at(2, 2)], { setup: field }),
@@ -90,21 +120,13 @@ export const SIMPLE_TOPICS = [
     activity('Turn to a new row', 'Plow, move East, and plow another block.', 'plow()\nmove(East)\nplow()', [count('tilledCount', 2), at(3, 1)], { setup: field }),
     activity('Four block patch', 'Plow a 2 by 2 patch starting at (2, 1).', 'plow()\nmove(North)\nplow()\nmove(East)\nplow()\nmove(South)\nplow()', [count('tilledCount', 4), at(3, 1)], { setup: field }),
   ]),
-  topic(4, 'foundations', 'Harvest Wheat', 'harvest()', 'Collect ripe wheat with simple action lines.',
+  topic(5, 'foundations', 'Harvest Wheat', 'harvest()', 'Collect ripe wheat with simple action lines.',
     '<p>Golden wheat is ready to collect. <code>harvest()</code> adds it to the farm inventory. Move to the next block for another crop.</p>', [
     activity('One ripe crop', 'Harvest the wheat under your farmer.', 'harvest()', [harvestCall, wheat(1)], { setup: field }),
     activity('Two ripe crops', 'Harvest, move North, and harvest again.', 'harvest()\nmove(North)\nharvest()', [wheat(2), at(2, 2)], { setup: field }),
     activity('Three ripe crops', 'Harvest three blocks in a row.', 'harvest()\nmove(North)\nharvest()\nmove(North)\nharvest()', [wheat(3), at(2, 3)], { setup: field }),
     activity('Turn and collect', 'Harvest two blocks connected by an East move.', 'harvest()\nmove(East)\nharvest()', [wheat(2), at(3, 1)], { setup: field }),
     activity('Harvest a patch', 'Collect four crops from a 2 by 2 patch.', 'harvest()\nmove(North)\nharvest()\nmove(East)\nharvest()\nmove(South)\nharvest()', [wheat(4), at(3, 1)], { setup: field }),
-  ]),
-  topic(5, 'foundations', 'Fill a Basket', 'variables', 'A variable is a named basket for a value.',
-    '<p>Make a basket with <code>basket = 0</code>. After each harvest, update it: <code>basket = basket + 1</code>. Print it to show the Merchant.</p>', [
-    activity('Name a basket', 'Make basket = 0, harvest once, then put 1 into basket.', 'basket = 0\nharvest()\nbasket = basket + 1\nprint(basket)', [wheat(1), basket(1), msg('1')], { setup: field }),
-    activity('Pack two crops', 'Harvest two blocks and count both in basket.', 'basket = 0\nharvest()\nbasket = basket + 1\nmove(North)\nharvest()\nbasket = basket + 1\nprint(basket)', [wheat(2), basket(2), msg('2')], { setup: field }),
-    activity('Label your basket', 'Harvest once and print Wheat: 1 using basket.', 'basket = 0\nharvest()\nbasket = basket + 1\nprint("Wheat:", basket)', [wheat(1), msg('Wheat: 1'), codeHas(/print\s*\([^)]*basket/, 'Print the basket')], { setup: field }),
-    activity('Fix the counter', 'Harvest two crops; make basket show 2.', 'basket = 0\nharvest()\nbasket = basket + 1\nmove(North)\nharvest()\nbasket = basket + 1\nprint(basket)', [wheat(2), basket(2), msg('2')], { setup: field, starter: 'basket = 0\nharvest()\nbasket = basket + 1\nmove(North)\nharvest()\n# Add the missing basket update here.\nprint(basket)\n' }),
-    activity('Pack three', 'Collect three crops and show 3 in your basket.', 'basket = 0\nharvest()\nbasket = basket + 1\nmove(North)\nharvest()\nbasket = basket + 1\nmove(North)\nharvest()\nbasket = basket + 1\nprint(basket)', [wheat(3), basket(3), msg('3')], { setup: field }),
   ]),
 ];
 
