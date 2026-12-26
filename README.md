@@ -9,10 +9,10 @@ The first activity is a chat with the Village Merchant. Students reply to prompt
 Each topic has five activities. Students complete them in order before moving on.
 
 1. Chat with the Merchant: `print()`
-2. Move Like Turtle: `move()` and directions
-3. Plow the Field: `plow()`
-4. Harvest Wheat: `harvest()`
-5. Fill a Basket: variables
+2. Chat with Variables: choose an answer, store it, and print it
+3. Move Like Turtle: `move()` and directions
+4. Plow the Field: `plow()`
+5. Harvest Wheat: `harvest()`
 6. Words and Whole Numbers: `str` and `int`
 7. Two Choices: `if` and `else`
 8. Three Choices: `if`, `elif`, and `else`
