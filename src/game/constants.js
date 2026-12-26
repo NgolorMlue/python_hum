@@ -218,6 +218,7 @@ export const ACTION_BASE_DURATIONS = Object.freeze({
   water: 0.22,
   harvest: 0.24,
   till: 0.28,
+  plow: 0.28,
   plant: 0.22,
   use_item: 0.22,
   buy_seed: 0.2,

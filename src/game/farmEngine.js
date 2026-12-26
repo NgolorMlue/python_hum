@@ -751,6 +751,7 @@ export class FarmEngine {
         break;
       }
 
+      case 'plow':
       case 'till': {
         if (
           tile.ground === Grounds.Camp ||
@@ -770,9 +771,13 @@ export class FarmEngine {
         if (tile.ground === Grounds.Grassland) {
           tile.ground = Grounds.Soil;
           tile.entity = null;
-        } else {
+        } else if (fn === 'till') {
           tile.ground = Grounds.Grassland;
           tile.entity = Entities.Wheat;
+        } else {
+          result = false;
+          event = { type: 'till_fail', x: tile.x, y: tile.y, message: 'This block is already plowed.' };
+          break;
         }
         tile.growth = 0;
         tile.petals = 0;

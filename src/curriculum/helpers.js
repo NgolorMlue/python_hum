@@ -1,18 +1,18 @@
 export const TIERS = Object.freeze([
   {
     id: 'foundations',
-    name: 'Tier 1 · Easy Start (Young Coders)',
-    subtitle: 'Talk to the Merchant with print(), pack baskets with variables, learn data types, and trade seeds',
+    name: 'Tier 1 · First Farm Steps',
+    subtitle: 'Chat with print(), move one block at a time, plow, harvest, and fill a basket',
   },
   {
     id: 'control',
-    name: 'Tier 2 · Smart Decisions & Loops',
-    subtitle: 'Teach your AI Farmer to think with if/else, automate chores with while & for, and build a Log Cabin',
+    name: 'Tier 2 · Choices and Repetition',
+    subtitle: 'Use values, comparisons, decisions, lists, and loops to tend more tiles',
   },
   {
     id: 'structures',
-    name: 'Tier 3 · Self-Sustaining AI Farmer',
-    subtitle: 'Master def functions, lists, dictionaries, Giant Pumpkins, and full autonomous trading',
+    name: 'Tier 3 · Farm Automation',
+    subtitle: 'Combine what you learned to harvest a larger field automatically',
   },
 ]);
 

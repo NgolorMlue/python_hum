@@ -18,10 +18,10 @@ import { FarmEngine } from '../game/farmEngine.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BOOTSTRAP_PATH = path.resolve(__dirname, '../python/pythonBootstrap.py');
 
-test('Curriculum structure: 3 tiers, 12 topics, 5 unique mastery activities each (60 total)', () => {
+test('Curriculum structure: 3 tiers, 15 topics, 5 unique mastery activities each (75 total)', () => {
   assert.equal(TIERS.length, 3);
-  assert.equal(TOPICS.length, 12);
-  assert.equal(LESSONS.length, 60);
+  assert.equal(TOPICS.length, 15);
+  assert.equal(LESSONS.length, 75);
 
   const seenIds = new Set();
   for (let ti = 0; ti < TOPICS.length; ti++) {
@@ -49,7 +49,7 @@ test('Curriculum structure: 3 tiers, 12 topics, 5 unique mastery activities each
   }
 });
 
-test('All 60 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
+test('All 75 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
   const payload = LESSONS.map((l) => ({
     id: l.id,
     label: l.codeLabel,
@@ -78,7 +78,7 @@ print(json.dumps({"errors": errors}))
   assert.deepEqual(out.errors, [], `Syntax errors found:\n${out.errors.join('\n')}`);
 });
 
-test('All 60 solutionCode scripts execute via pythonBootstrap.py and pass 100% of objectives', () => {
+test('All 75 solutionCode scripts execute via pythonBootstrap.py and pass 100% of objectives', () => {
   const bootstrapSrc = fs.readFileSync(BOOTSTRAP_PATH, 'utf8');
   return runAllSolutionsWithLiveBridge(bootstrapSrc);
 });
@@ -240,7 +240,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
       const ctx = {
         engine,
-        code: `${activity.solutionCode}\n${DEFAULT_HELPERS_CODE}`,
+        code: activity.solutionCode,
         stdoutCount: stdoutLines.length,
         stdoutLines,
         userMeta: runResult.meta,
@@ -260,5 +260,5 @@ with tempfile.TemporaryDirectory() as tmp:
     await new Promise((res) => child.once('exit', res));
   }
 
-  assert.deepEqual(failures, [], `Failed curriculum solutions (${failures.length}/60):\n${failures.join('\n')}`);
+  assert.deepEqual(failures, [], `Failed curriculum solutions (${failures.length}/75):\n${failures.join('\n')}`);
 }

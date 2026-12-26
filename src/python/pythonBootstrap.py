@@ -117,6 +117,11 @@ def till():
     return _api("till")
 
 
+def plow():
+    """Turn the current grassy farm block into soil."""
+    return _api("plow")
+
+
 def plant(entity):
     """Plant Wheat, Bush, Tree, Carrot, Pumpkin, or Sunflower."""
     return _api("plant", entity)
@@ -287,6 +292,7 @@ def _make_builtins_namespace():
         "water": water,
         "harvest": harvest,
         "till": till,
+        "plow": plow,
         "plant": plant,
         "buy_seed": buy_seed,
         "sell": sell,

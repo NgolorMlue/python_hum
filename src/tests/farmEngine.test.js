@@ -74,6 +74,17 @@ test('till() protects Camp, Market, Forest, and Water tiles', () => {
   assert.equal(engine.executeAction('till').result, true); // Grassland
 });
 
+test('plow() prepares grass once without turning soil back to grass', () => {
+  const engine = new FarmEngine();
+  engine.worker.x = 2;
+  engine.worker.y = 1;
+  assert.equal(engine.executeAction('plow').result, true);
+  assert.equal(engine.getCurrentTile().ground, Grounds.Soil);
+  assert.equal(engine.executeAction('plow').result, false);
+  assert.equal(engine.getCurrentTile().ground, Grounds.Soil);
+  assert.equal(engine.stats.tilledCount, 1);
+});
+
 test('chop() yields Wood, turns Forest tree to Stump, and regrows', () => {
   const engine = new FarmEngine({ rng: () => 0.99 });
   engine.worker.x = 0;
@@ -143,10 +154,10 @@ test('sunflower measure() uses seeds and awards 5x Power bonus', () => {
   assert.equal(engine.inventory[Items.Power], 25);
 });
 
-test('all 12 topics x 5 activities = 60 mastery lessons structure and west forest stability', () => {
+test('all 15 topics x 5 activities = 75 mastery lessons structure and west forest stability', () => {
   assert.equal(TIERS.length, 3);
-  assert.equal(TOPICS.length, 12);
-  assert.equal(LESSONS.length, 60);
+  assert.equal(TOPICS.length, 15);
+  assert.equal(LESSONS.length, 75);
   for (let i = 0; i < TOPICS.length; i++) {
     const t = TOPICS[i];
     assert.equal(t.number, i + 1);
