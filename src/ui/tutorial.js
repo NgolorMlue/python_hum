@@ -41,7 +41,7 @@ export const TUTORIAL_STEPS = Object.freeze([
     title: 'Level Up Stage by Stage',
     body: 'Complete each stage to unlock the next one — just like Hour of Code and CodeMonkey!',
     bullets: [
-      'Finish all 5 stages in a topic to earn a Mastery Star ★ and unlock the next topic.',
+      'Finish all 10 stages in a topic to earn a Mastery Star ★ and unlock the next topic.',
       'Tap Tutorial in the top bar anytime to replay this tour.',
     ],
     prefer: 'bottom',
