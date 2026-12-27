@@ -1,7 +1,7 @@
 import { indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { EditorState, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
+import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
@@ -107,20 +107,21 @@ export class CodeEditor {
       extensions: [
         basicSetup,
         python(),
+        indentUnit.of('    '),
         everforestTheme,
         syntaxHighlighting(everforestHighlight),
         activeLineField,
         errorLineField,
-        keymap.of([
+        Prec.highest(keymap.of([
           indentWithTab,
           {
-            key: 'Mod-Enter',
+            key: 'Ctrl-Enter',
             run: () => {
               this.onRun?.();
               return true;
             },
           },
-        ]),
+        ])),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !this._suppressChange) {
             this.onChange?.(update.state.doc.toString());
