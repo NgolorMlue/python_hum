@@ -87,6 +87,7 @@ const state = {
   runtimeVersion: '3.12',
   runtimeMode: 'sab',
   runPassedStage: false,
+  runStarted: false,
   lastVictoryInfo: null,
 };
 
@@ -352,6 +353,7 @@ const editor = new CodeEditor(document.getElementById('editor-host'), {
   initialCode: state.files['main.py'],
   onChange: (val) => {
     state.files['main.py'] = val;
+    if (state.runnerState !== 'running') state.runStarted = false;
     const act = getActiveActivity();
     if (act) state.codeByActivity[act.id] = val;
     schedulePersist();
@@ -359,6 +361,14 @@ const editor = new CodeEditor(document.getElementById('editor-host'), {
   },
   onRun: () => startRun(),
 });
+
+document.getElementById('editor-host').addEventListener('keydown', (event) => {
+  if (event.ctrlKey && event.key === 'Enter') {
+    event.preventDefault();
+    event.stopPropagation();
+    startRun();
+  }
+}, true);
 
 function getActiveTopic() {
   return TOPICS[state.activeTopicIndex];
@@ -542,7 +552,9 @@ function evaluateObjectives() {
     stdoutLines: state.stdoutLines,
     userMeta: state.userMeta,
   };
-  const states = activity.objectives.map((o) => o.check(ctx));
+  const states = activity.objectives.map((o) => state.runStarted
+    ? o.check(ctx)
+    : { done: false, current: 0, target: 1 });
   const allDone = states.every((s) => s.done);
 
   if (allDone && (state.runnerState === 'running' || state.stdoutCount > 0 || engine.stats.actionsCount > 0 || state.userMeta)) {
@@ -772,6 +784,7 @@ function handleResetProgress() {
   state.stdoutLines = [];
   state.userMeta = null;
   state.runPassedStage = false;
+  state.runStarted = false;
   state.lastVictoryInfo = null;
   const firstAct = TOPICS[0].activities[0];
   state.files['main.py'] = firstAct.starterCode;
@@ -817,6 +830,7 @@ function selectActivity(topicIdx, actIdx, goToCode = false) {
   state.stdoutLines = [];
   state.userMeta = null;
   state.runPassedStage = false;
+  state.runStarted = false;
   state.lastVictoryInfo = null;
 
   prepareStageBoard(activity);
@@ -978,8 +992,7 @@ const runner = new PythonRunner(engine, {
             rewardSummary: '',
           };
       state.lastVictoryInfo = null;
-      setTimeout(() => {
-        renderVictoryModal(el.victoryRoot, {
+      renderVictoryModal(el.victoryRoot, {
           topic: vInfo.topic,
           activity: vInfo.activity,
           nextActivity,
@@ -989,8 +1002,7 @@ const runner = new PythonRunner(engine, {
             if (nextActivity) selectGlobalIndex(nextActivity.globalIndex, true);
           },
           onStay: () => {},
-        });
-      }, 280);
+      });
     }
   },
 });
@@ -1008,6 +1020,7 @@ function startRun() {
   state.stdoutLines = [];
   state.userMeta = null;
   state.runPassedStage = false;
+  state.runStarted = false;
   state.lastVictoryInfo = null;
 
   // Auto-reset board cleanly on every Run so stages are 100% predictable!
@@ -1023,6 +1036,7 @@ function startRun() {
     appendConsoleEntry(el.consoleLog, 'warning', `[Merchant] ${scopeMessage}`);
     return;
   }
+  state.runStarted = true;
   appendConsoleEntry(el.consoleLog, 'system', `— Running Stage ${activity.codeLabel} —`);
   runner.run({ ...state.files }, 'main.py');
 }
