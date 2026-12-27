@@ -154,14 +154,14 @@ test('sunflower measure() uses seeds and awards 5x Power bonus', () => {
   assert.equal(engine.inventory[Items.Power], 25);
 });
 
-test('all 15 topics x 5 activities = 75 mastery lessons structure and west forest stability', () => {
+test('all 16 topics x 10 activities = 160 mastery lessons structure and west forest stability', () => {
   assert.equal(TIERS.length, 3);
-  assert.equal(TOPICS.length, 15);
-  assert.equal(LESSONS.length, 75);
+  assert.equal(TOPICS.length, 16);
+  assert.equal(LESSONS.length, 160);
   for (let i = 0; i < TOPICS.length; i++) {
     const t = TOPICS[i];
     assert.equal(t.number, i + 1);
-    assert.equal(t.activities.length, 5, `Topic ${t.number} must have 5 activities`);
+    assert.equal(t.activities.length, 10, `Topic ${t.number} must have 10 activities`);
     for (const a of t.activities) {
       assert.ok(t.tier && t.conceptBadge && a.title && a.prompt && a.starterCode && a.solutionCode);
     }
