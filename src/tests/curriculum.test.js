@@ -112,6 +112,18 @@ test('chat keeps students on topic, teaches required choices, and accepts person
   assert.equal(checkChatAnswer(variableActivity, { code: 'breakfast = "Pancakes"\nprint(breakfast)', stdoutLines: ['Eggs'], userMeta: { primitives: { breakfast: 'Pancakes' } } }).done, false);
 });
 
+test('the open question accepts varied questions but rejects a stray word', () => {
+  const activity = TOPICS[0].activities[8];
+  const answer = (line) => checkChatAnswer(activity, {
+    code: `print(${JSON.stringify(line)})`, stdoutLines: [line], userMeta: {},
+  });
+  assert.equal(answer('Banana').done, false);
+  assert.match(answer('Banana').feedback, /question ending in \?/);
+  assert.equal(answer('Could you show me the river?').done, true);
+  assert.equal(answer('What does the market sell?').done, true);
+  assert.equal(answer('Banana?').done, false);
+});
+
 test('All 160 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
   const payload = LESSONS.map((l) => ({
     id: l.id,
