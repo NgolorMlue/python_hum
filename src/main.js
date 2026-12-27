@@ -33,6 +33,7 @@ import { clearSavedState, loadSavedState, saveState } from './ui/storage.js';
 import { StartingTutorial } from './ui/tutorial.js';
 
 const SPEED_OPTIONS = [
+  { value: 0.75, label: 'Slow' },
   { value: 2, label: 'Normal' },
   { value: Infinity, label: 'Fast' },
 ];
@@ -75,7 +76,8 @@ const state = {
     'main.py': savedCodeByActivity[initActivity.id] ?? initActivity.starterCode,
     'helpers.py': DEFAULT_HELPERS_CODE,
   },
-  speed: saved?.speed === 'MAX' ? Infinity : 2,
+  speed: saved?.speed === 'MAX' ? Infinity : saved?.speed === 'SLOW' ? 0.75 : 2,
+  reducedMotion: saved?.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   muted: Boolean(saved?.muted),
   hintLevel: 0,
   stdoutCount: 0,
@@ -135,7 +137,9 @@ app.innerHTML = `
         <div class="sim-toolbar-group">
           <button class="btn btn-primary" id="btn-run" disabled>${ICONS.play} <span>Run</span></button>
           <button class="btn btn-danger" id="btn-stop" disabled>${ICONS.stop} <span>Stop</span></button>
-          <button class="btn btn-ghost btn-sm" id="btn-reset-stage" title="Reset Pip and the valley to this stage start">${ICONS.reset} <span>Reset</span></button>
+          <button class="btn btn-ghost btn-sm" id="btn-step" disabled>Step</button>
+          <button class="btn btn-ghost btn-sm" id="btn-pause" disabled>Pause</button>
+          <button class="btn btn-ghost btn-sm" id="btn-reset-stage" title="Reset Pip and the valley to this stage start">${ICONS.reset} <span>Reset Stage</span></button>
         </div>
 
         <div class="sim-toolbar-group">
@@ -144,6 +148,7 @@ app.innerHTML = `
               (opt) => `<button class="seg-btn ${state.speed === opt.value ? 'active' : ''}" data-speed="${opt.value}">${opt.label}</button>`
             ).join('')}
           </div>
+          <label class="motion-toggle"><input type="checkbox" id="reduced-motion" ${state.reducedMotion ? 'checked' : ''}> Reduce motion</label>
         </div>
       </div>
 
@@ -172,9 +177,10 @@ app.innerHTML = `
           <button class="cam-btn" id="cam-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
           <button class="cam-btn" id="cam-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
           <span class="cam-sep"></span>
-          <button class="cam-btn" id="cam-reset" title="Reset 3D view">Reset</button>
+          <button class="cam-btn" id="cam-reset" title="Reset 3D view">Reset View</button>
         </div>
-        <div class="camera-hint">Drag to pan · Right-drag to orbit · Scroll to zoom</div>
+        <div class="camera-hint">Pan: drag · Orbit: right-drag · Zoom: scroll · Reset View</div>
+        <div class="stage-markers-legend" id="stage-markers-legend" hidden><span>▣ Start</span><span>◇ Goal</span><span>North ↑</span></div>
       </div>
 
       <div class="telemetry-strip">
@@ -251,6 +257,8 @@ const el = {
   btnTutorial: document.getElementById('btn-tutorial'),
   btnRun: document.getElementById('btn-run'),
   btnStop: document.getElementById('btn-stop'),
+  btnStep: document.getElementById('btn-step'),
+  btnPause: document.getElementById('btn-pause'),
   btnResetStage: document.getElementById('btn-reset-stage'),
   btnSound: document.getElementById('btn-sound'),
   btnResetCode: document.getElementById('btn-reset-code'),
@@ -287,7 +295,8 @@ function schedulePersist() {
       completedActivities: Array.from(state.completedActivities),
       codeByActivity: state.codeByActivity,
       tutorialDone: state.tutorialDone,
-      speed: state.speed === Infinity ? 'MAX' : 'NORMAL',
+      speed: state.speed === Infinity ? 'MAX' : state.speed === 0.75 ? 'SLOW' : 'NORMAL',
+      reducedMotion: state.reducedMotion,
       muted: state.muted,
       farm: engine.serialize(),
     });
@@ -321,6 +330,7 @@ try {
     },
   });
   is3D = true;
+  renderer.setReducedMotion(state.reducedMotion);
 } catch (err) {
   console.warn('WebGL 3D renderer unavailable, falling back to 2D canvas:', err);
   if (cameraControlsEl) cameraControlsEl.style.display = 'none';
@@ -442,6 +452,9 @@ function prepareStageBoard(activity) {
     }));
   }
   renderer.syncWorkerImmediate();
+  const goal = activity.objectives.map((obj) => /^Reach \((\d+), (\d+)\)$/.exec(obj.label)).find(Boolean);
+  renderer.setStageMarkers?.(chatting ? null : { x: engine.worker.x, y: engine.worker.y }, goal ? { x: Number(goal[1]), y: Number(goal[2]) } : null);
+  document.getElementById('stage-markers-legend').hidden = chatting || !is3D;
   updateInventoryUI();
   updateTelemetry();
 }
@@ -492,6 +505,9 @@ function updateTelemetry() {
 function updateRuntimeControls() {
   const s = state.runnerState;
   el.runtimeBadge.className = `runtime-badge ${s}`;
+  el.btnStep.disabled = !['ready', 'paused'].includes(s);
+  el.btnPause.disabled = !['running', 'paused'].includes(s);
+  el.btnPause.textContent = s === 'paused' ? 'Continue' : 'Pause';
 
   if (s === 'loading') {
     el.runtimeText.textContent = 'Loading…';
@@ -505,10 +521,10 @@ function updateRuntimeControls() {
     el.btnStop.disabled = true;
     el.consoleStatus.textContent = 'Ready';
   } else if (s === 'running' || s === 'paused') {
-    el.runtimeText.textContent = 'Running…';
+    el.runtimeText.textContent = s === 'paused' ? 'Paused' : 'Running…';
     el.btnRun.disabled = true;
     el.btnStop.disabled = false;
-    el.consoleStatus.textContent = 'Running';
+    el.consoleStatus.textContent = s === 'paused' ? 'Paused' : 'Running';
   } else {
     el.runtimeText.textContent = 'Error';
     el.btnRun.disabled = true;
@@ -824,7 +840,7 @@ function selectActivity(topicIdx, actIdx, goToCode = false) {
   el.victoryRoot.innerHTML = '';
   state.activeTopicIndex = topicIdx;
   state.activeActivityIndex = actIdx;
-  state.expandedTopicIds.add(topic.id);
+  state.expandedTopicIds = new Set([topic.id]);
   state.hintLevel = 0;
   state.stdoutCount = 0;
   state.stdoutLines = [];
@@ -904,7 +920,7 @@ const runner = new PythonRunner(engine, {
   },
   onAction: (fn, event, duration) => {
     if (event) {
-      renderer.animateAction(event, Math.max(0.08, duration / Math.min(state.speed, 8)));
+      renderer.animateAction(event, state.reducedMotion ? 0 : Math.max(0.08, duration / Math.min(state.speed, 8)));
       if (
         [
           'move',
@@ -1009,7 +1025,7 @@ const runner = new PythonRunner(engine, {
 
 runner.setSpeed(state.speed);
 
-function startRun() {
+function startRun(startPaused = false) {
   sound.unlock();
   if (state.runnerState !== 'ready') return;
   const activity = getActiveActivity();
@@ -1038,7 +1054,7 @@ function startRun() {
   }
   state.runStarted = true;
   appendConsoleEntry(el.consoleLog, 'system', `— Running Stage ${activity.codeLabel} —`);
-  runner.run({ ...state.files }, 'main.py');
+  runner.run({ ...state.files }, 'main.py', { startPaused });
 }
 
 const tutorial = new StartingTutorial({
@@ -1062,8 +1078,20 @@ const tutorial = new StartingTutorial({
 });
 
 el.btnTutorial?.addEventListener('click', () => tutorial.open(0));
-el.btnRun.addEventListener('click', startRun);
+el.btnRun.addEventListener('click', () => startRun());
 el.btnStop.addEventListener('click', () => runner.stop());
+el.btnStep.addEventListener('click', () => {
+  if (state.runnerState === 'ready') startRun(true);
+  runner.step();
+});
+el.btnPause.addEventListener('click', () => state.runnerState === 'paused' ? runner.resume() : runner.pause());
+document.getElementById('reduced-motion').addEventListener('change', (event) => {
+  state.reducedMotion = event.target.checked;
+  renderer.setReducedMotion?.(state.reducedMotion);
+  document.documentElement.classList.toggle('reduced-motion', state.reducedMotion);
+  schedulePersist();
+});
+document.documentElement.classList.toggle('reduced-motion', state.reducedMotion);
 el.resCoinsBtn?.addEventListener('click', () => switchTab('market'));
 
 el.btnResetStage.addEventListener('click', () => {

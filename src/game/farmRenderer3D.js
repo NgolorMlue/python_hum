@@ -15,6 +15,10 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 function facingToYaw(dir) {
   switch (dir) {
     case Directions.North:
@@ -60,6 +64,8 @@ export class FarmRenderer3D {
     this.builtCampLevel = -1;
     this.cameraMode = 'pan';
     this.followWorker = false;
+    this.reducedMotion = false;
+    this.visualChangeAt = 0;
     this._lastAzimuthDeg = null;
 
     // Merchant live speech & wave animation
@@ -131,6 +137,8 @@ export class FarmRenderer3D {
     this.scene.add(this.particleGroup);
     this.scene.add(this.rippleGroup);
     this.scene.add(this.cloudsGroup);
+    this.stageMarkers = new THREE.Group();
+    this.scene.add(this.stageMarkers);
 
     this._rebuildWorld();
     this._buildMarketStall();
@@ -1366,6 +1374,27 @@ export class FarmRenderer3D {
     this.followWorker = Boolean(follow);
   }
 
+  setReducedMotion(enabled) {
+    this.reducedMotion = Boolean(enabled);
+  }
+
+  setStageMarkers(start, goal) {
+    while (this.stageMarkers.children.length) {
+      const marker = this.stageMarkers.children.pop();
+      disposeObject3D(marker);
+    }
+    for (const [tile, color, width] of [[start, 0x28704c, 1.78], [goal, 0xc6562b, 1.58]]) {
+      if (!tile) continue;
+      const marker = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(width, 0.06, width)),
+        new THREE.LineBasicMaterial({ color })
+      );
+      const { wx, wz } = this.tileToWorld(tile.x, tile.y);
+      marker.position.set(wx, 0.12, wz);
+      this.stageMarkers.add(marker);
+    }
+  }
+
   rotateCamera(deltaRad) {
     const offset = this.camera.position.clone().sub(this.controls.target);
     offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), deltaRad);
@@ -1404,6 +1433,7 @@ export class FarmRenderer3D {
   }
 
   syncWorkerImmediate() {
+    this.visualChangeAt = 0;
     this.workerVis.fromX = this.engine.worker.x;
     this.workerVis.fromY = this.engine.worker.y;
     this.workerVis.toX = this.engine.worker.x;
@@ -1416,7 +1446,10 @@ export class FarmRenderer3D {
 
   animateAction(event, durationSec = 0.22) {
     if (!event) return;
-    const dur = clamp(durationSec, 0.08, 0.65);
+    const dur = durationSec === 0 ? 0 : clamp(durationSec, 0.08, 0.65);
+    if (['till', 'plow', 'plant', 'harvest', 'mega_harvest'].includes(event.type)) {
+      this.visualChangeAt = this.time + dur * 0.45;
+    }
 
     if (event.type === 'move') {
       const dx = Math.abs(event.x - event.fromX);
@@ -1485,6 +1518,7 @@ export class FarmRenderer3D {
   }
 
   _spawnParticles(x, y, z, colorHex, count, speed) {
+    if (this.reducedMotion) return;
     const geo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     const mat = new THREE.MeshBasicMaterial({ color: colorHex });
     for (let i = 0; i < count; i++) {
@@ -1618,19 +1652,19 @@ export class FarmRenderer3D {
 
   render(dt) {
     this.time += dt;
-    this._syncTilesAndCrops(false);
+    if (this.time >= this.visualChangeAt) this._syncTilesAndCrops(false);
     this._updateKeyboardPan(dt);
 
     if (this.cameraTween) {
       const t = clamp((this.time - this.cameraTween.start) / this.cameraTween.duration, 0, 1);
-      const e = easeOutCubic(t);
+      const e = this.reducedMotion ? 1 : easeOutCubic(t);
       this.controls.target.lerpVectors(this.cameraTween.targetStart, this.cameraTween.targetEnd, e);
       this.camera.position.lerpVectors(this.cameraTween.posStart, this.cameraTween.posEnd, e);
       if (t >= 1) this.cameraTween = null;
     }
 
     const moveT = clamp((this.time - this.workerVis.moveStart) / this.workerVis.moveDuration, 0, 1);
-    const eased = easeOutCubic(moveT);
+    const eased = this.reducedMotion ? 1 : easeInOutCubic(moveT);
     if (this.workerVis.wrapped) {
       this.workerVis.x = moveT < 0.5 ? this.workerVis.fromX : this.workerVis.toX;
       this.workerVis.y = moveT < 0.5 ? this.workerVis.fromY : this.workerVis.toY;
@@ -1647,7 +1681,7 @@ export class FarmRenderer3D {
 
     const curTile = this.engine.getTile(Math.round(this.workerVis.x), Math.round(this.workerVis.y));
     const baseY = curTile?.ground === Grounds.Water ? WATER_LEVEL + 0.08 : 0.02;
-    const jumpY = inAction && this.workerVis.actionType === 'flip' ? Math.sin(actProg * Math.PI) * 1.45 : 0;
+    const jumpY = !this.reducedMotion && inAction && this.workerVis.actionType === 'flip' ? Math.sin(actProg * Math.PI) * 1.45 : 0;
 
     this.workerRoot.position.set(wPos.wx, baseY + jumpY, wPos.wz);
 
@@ -1662,10 +1696,10 @@ export class FarmRenderer3D {
     const carryItem = this.engine.worker.carrying?.item || null;
 
     if (this.avatar === 'ai_farmer') {
-      const hover = 0.22 + Math.sin(this.time * 4.2) * 0.08;
+      const hover = 0.22 + (this.reducedMotion ? 0 : Math.sin(this.time * 4.2) * 0.04);
       this.aiFarmerMesh.position.y = hover;
-      this.hoverRing.scale.setScalar(0.95 + Math.sin(this.time * 9) * 0.08);
-      this.aiBasketGroup.position.y = 0.64 + Math.sin(this.time * 5.2 + 1) * 0.05;
+      this.hoverRing.scale.setScalar(0.95 + (this.reducedMotion ? 0 : Math.sin(this.time * 5) * 0.04));
+      this.aiBasketGroup.position.y = 0.64 + (this.reducedMotion ? 0 : Math.sin(this.time * 3 + 1) * 0.025);
 
       // Cheerful cyan eye pulse during harvest / trade
       const eyeScale = inAction && ['harvest', 'mega_harvest', 'sell', 'buy_seed'].includes(this.workerVis.actionType) ? 1.3 : 1.0;
@@ -1680,8 +1714,8 @@ export class FarmRenderer3D {
         this.aiTools.sickle.visible = this.workerVis.actionType === 'harvest' || this.workerVis.actionType === 'mega_harvest';
         this.aiTools.bucket.visible = this.workerVis.actionType === 'fetch_water' || this.workerVis.actionType === 'water';
       } else {
-        this.aiHandR.rotation.x = Math.sin(this.time * 3) * 0.14;
-        this.aiHandL.rotation.x = -Math.sin(this.time * 3) * 0.14;
+        this.aiHandR.rotation.x = this.reducedMotion ? 0 : Math.sin(this.time * 2) * 0.08;
+        this.aiHandL.rotation.x = this.reducedMotion ? 0 : -Math.sin(this.time * 2) * 0.08;
         Object.values(this.aiTools).forEach((t) => (t.visible = false));
       }
 
@@ -1698,7 +1732,7 @@ export class FarmRenderer3D {
 
       Object.entries(this.aiCarryModels).forEach(([k, m]) => (m.visible = k === carryItem));
     } else {
-      const stride = moving ? Math.sin(this.time * 26) * 0.58 : 0;
+      const stride = moving && !this.reducedMotion ? Math.sin(moveT * Math.PI * 4) * 0.58 : 0;
       this.legL.rotation.x = stride;
       this.legR.rotation.x = -stride;
       this.armL.rotation.x = -stride * 0.8;
@@ -1720,9 +1754,9 @@ export class FarmRenderer3D {
     // Merchant NPC idle bob & cheerful wave
     if (this.merchantNpc) {
       const waving = this.time < this.merchantWaveUntil;
-      this.merchantNpc.position.y = 0.12 + Math.abs(Math.sin(this.time * (waving ? 11 : 2.5))) * (waving ? 0.1 : 0.025);
+      this.merchantNpc.position.y = 0.12 + (this.reducedMotion ? 0 : Math.abs(Math.sin(this.time * (waving ? 11 : 2.5))) * (waving ? 0.1 : 0.015));
       if (this.merchantArmR) {
-        this.merchantArmR.rotation.z = waving ? 2.4 + Math.sin(this.time * 18) * 0.45 : 0.15;
+        this.merchantArmR.rotation.z = !this.reducedMotion && waving ? 2.4 + Math.sin(this.time * 18) * 0.45 : 0.15;
       }
     }
 
@@ -1744,22 +1778,22 @@ export class FarmRenderer3D {
       this.onCompassChange?.(azDeg);
     }
 
-    if (this.flameCones.length) {
+    if (this.flameCones.length && !this.reducedMotion) {
       const f = 0.88 + Math.sin(this.time * 14) * 0.18;
       this.flameCones[0].scale.set(f, 0.9 + Math.cos(this.time * 11) * 0.22, f);
       this.flameCones[1].scale.set(f, 0.95 + Math.sin(this.time * 17) * 0.2, f);
       if (this.campfireLight) this.campfireLight.intensity = 1.65 + Math.sin(this.time * 13) * 0.35;
     }
-    for (const s of this.smokePuffs) {
+    if (!this.reducedMotion) for (const s of this.smokePuffs) {
       const t = (this.time * 0.48 + s.phase) % 1;
       s.mesh.position.y = 1.44 + t * 1.1;
       s.mesh.position.x = 0.26 + Math.sin(t * 5) * 0.1;
       s.mesh.scale.setScalar(0.65 + t * 1.1);
       s.mesh.material.opacity = (1 - t) * 0.55;
     }
-    if (this.windmillBlades) this.windmillBlades.rotation.z -= dt * 1.6;
-    if (this.riverRibbon) this.riverRibbon.position.y = WATER_LEVEL - 0.02 + Math.sin(this.time * 2.2) * 0.018;
-    for (const c of this.clouds) {
+    if (this.windmillBlades && !this.reducedMotion) this.windmillBlades.rotation.z -= dt * 1.6;
+    if (this.riverRibbon && !this.reducedMotion) this.riverRibbon.position.y = WATER_LEVEL - 0.02 + Math.sin(this.time * 2.2) * 0.018;
+    if (!this.reducedMotion) for (const c of this.clouds) {
       c.group.position.x += c.speed * dt;
       if (c.group.position.x > 28) c.group.position.x = -28;
     }

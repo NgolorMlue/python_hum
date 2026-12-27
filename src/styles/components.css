@@ -1939,6 +1939,29 @@
   margin-top: 6px;
 }
 
+/* Laptop reading and touch targets */
+.mission-bar { padding: 12px 14px; }
+.mission-title { font-size: 19px; }
+.activity-prompt, .guide-activity-prompt { font-size: 14px; line-height: 1.5; font-weight: 600; }
+.activity-prompt { border-left: 4px solid var(--accent-harvest); padding: 9px 11px; }
+.obj-label, .topic-act-title, .guide-article p, .guide-article li { font-size: 14px; }
+.lesson-card-desc, .lesson-card-topic, .lesson-card-title { color: var(--text-primary); }
+.topic-head-btn, .topic-act-btn { min-height: 44px; }
+.topic-act-btn { padding-block: 10px; }
+.stage-badge, .topic-mastery-text, .lesson-num, .lesson-topic { font-size: 12px; }
+.editor-host .cm-editor { font-size: 15px; }
+.console-log { font-size: 13px; }
+.guide-article code, .guide-article pre { font-size: 14px; }
+.mission-nav .btn, .complete-cta-banner .btn, .victory-actions .btn { min-height: 40px; font-size: 14px; }
+.victory-card { animation-duration: 180ms; }
+
+.reduced-motion .victory-card { animation: none; }
+.reduced-motion *, .reduced-motion *::before, .reduced-motion *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; }
+
+@media (min-width: 821px) and (max-height: 760px) {
+  .console-pane { height: 104px; }
+}
+
 
 
 
