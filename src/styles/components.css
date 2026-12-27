@@ -1607,6 +1607,8 @@
 .topbar-stage-strip {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
   gap: 8px;
   padding: 4px 8px;
   border-radius: 999px;
@@ -1686,6 +1688,56 @@
 }
 
 /* Clickable Stage Command Chips */
+.practice-help,
+.guided-tooltip {
+  margin: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid #dfc89a;
+  border-radius: 12px;
+  background: #fff8e9;
+  color: #374633;
+  font-size: 13px;
+}
+
+.practice-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.practice-code {
+  padding: 8px 10px;
+  border: 1px solid #b5c7ae;
+  border-radius: 9px;
+  background: #edf6e9;
+  color: #274e39;
+  cursor: pointer;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.practice-code:hover,
+.practice-code:focus-visible {
+  outline: 2px solid #4b8b5f;
+}
+
+.guided-tooltip {
+  display: grid;
+  gap: 5px;
+}
+
+.guided-tooltip code {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #e5edfa;
+  color: #173f77;
+  font-weight: 800;
+  white-space: pre-wrap;
+}
+
+.guided-tooltip span { color: #6a756b; font-size: 11px; }
+
 .command-tray {
   display: flex;
   align-items: flex-start;
