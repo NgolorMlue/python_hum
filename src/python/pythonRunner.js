@@ -30,6 +30,7 @@ export class PythonRunner {
     this._stopRequested = false;
     this._paused = false;
     this._stepResolve = null;
+    this._stepQueued = false;
     this._delayTimer = null;
     this._delayResolve = null;
     this._batchCancel = false;
@@ -98,6 +99,10 @@ export class PythonRunner {
   }
 
   _waitForStepOrResume() {
+    if (this._stepQueued) {
+      this._stepQueued = false;
+      return Promise.resolve();
+    }
     return new Promise((resolve) => {
       this._stepResolve = resolve;
     });
@@ -311,6 +316,7 @@ export class PythonRunner {
     this._stopRequested = false;
     this._batchCancel = false;
     this._paused = startPaused;
+    this._stepQueued = false;
     this._setState(startPaused ? 'paused' : 'running');
 
     if (this.mode === 'sab') {
@@ -349,6 +355,8 @@ export class PythonRunner {
       const fn = this._stepResolve;
       this._stepResolve = null;
       fn();
+    } else {
+      this._stepQueued = true;
     }
   }
 
