@@ -103,6 +103,7 @@ export function renderMissionBar(container, {
   objectivesState,
   completed,
   hintLevel,
+  code = '',
   callbacks,
 }) {
   const rowsHtml = activity.objectives
@@ -124,7 +125,7 @@ export function renderMissionBar(container, {
     })
     .join('');
 
-  const commands = Array.isArray(activity.commands) ? activity.commands : [];
+  const commands = activity.practiceMode === 'tutorial' && Array.isArray(activity.commands) ? activity.commands : [];
   const commandTrayHtml = commands.length
     ? `<div class="command-tray">
         <span class="command-tray-label">Commands:</span>
@@ -150,6 +151,19 @@ export function renderMissionBar(container, {
         </div>`
       : '';
 
+  const suggestionHtml = activity.practiceMode === 'tutorial'
+    ? `<div class="practice-help"><strong>${activity.chatChoices ? 'Choose a reply:' : 'Try this code:'}</strong><div class="practice-options">${activity.suggestedCodes
+      .map((snippet, index) => `<button class="practice-code" data-suggestion="${index}" title="Use this code in the editor"><code>${escapeHtml(snippet.trim())}</code></button>`)
+      .join('')}</div></div>`
+    : '';
+  const typedLines = code.split('\n').filter((line) => line.trim() && !line.trim().startsWith('#'));
+  const nextLine = activity.practiceMode === 'guided'
+    ? activity.guidedLines.findIndex((line, index) => typedLines[index]?.trimEnd() !== line.trimEnd())
+    : -1;
+  const guidedHtml = activity.practiceMode === 'guided'
+    ? `<div class="guided-tooltip" role="note"><strong>${nextLine < 0 ? 'All lines match. Press Run.' : `Type line ${nextLine + 1} exactly:`}</strong>${nextLine < 0 ? '' : `<code>${escapeHtml(activity.guidedLines[nextLine])}</code>`}<span>Line ${Math.min(nextLine + 1, activity.guidedLines.length)} of ${activity.guidedLines.length}</span></div>`
+    : '';
+
   const completeCtaHtml =
     completed && nextActivity && globalIndex < totalActivities - 1
       ? `<div class="complete-cta-banner">
@@ -168,12 +182,14 @@ export function renderMissionBar(container, {
         <h2 class="mission-title">${escapeHtml(activity.title)}</h2>
       </div>
       <div class="mission-nav">
-        <button class="btn btn-sm btn-ghost" id="btn-show-hint" title="Show a hint">Hint</button>
+        ${activity.practiceMode === 'independent' ? '' : '<button class="btn btn-sm btn-ghost" id="btn-show-hint" title="Show a hint">Hint</button>'}
         <button class="btn btn-sm btn-ghost" id="btn-open-guide" title="Read topic guide">Guide</button>
       </div>
     </div>
     ${activity.prompt ? `<div class="activity-prompt">${escapeHtml(activity.prompt)}</div>` : ''}
     <div class="objectives-list">${rowsHtml}</div>
+    ${suggestionHtml}
+    ${guidedHtml}
     ${commandTrayHtml}
     ${hintHtml}
     ${completeCtaHtml}
@@ -184,6 +200,9 @@ export function renderMissionBar(container, {
   container.querySelector('#btn-next-hint')?.addEventListener('click', callbacks.onShowHint);
   container.querySelector('#btn-hide-hint')?.addEventListener('click', callbacks.onHideHint);
   container.querySelector('#btn-next-activity-cta')?.addEventListener('click', () => callbacks.onSelectGlobal(globalIndex + 1));
+  container.querySelectorAll('[data-suggestion]').forEach((button) => {
+    button.addEventListener('click', () => callbacks.onLoadSuggestedCode(activity.suggestedCodes[Number(button.dataset.suggestion)]));
+  });
   container.querySelectorAll('.command-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
       callbacks.onInsertCommand(btn.getAttribute('data-cmd'));
@@ -300,7 +319,7 @@ export function renderLessonsPanel(container, {
             <span class="lesson-card-body">
               <div class="lesson-card-topic">${escapeHtml(topic.topic)}${isMastered ? ' · Mastered ★' : isTopicLocked ? ' · Locked' : ''}</div>
               <div class="lesson-card-title">${escapeHtml(topic.title)}</div>
-              <div class="lesson-card-desc">${escapeHtml(isTopicLocked ? 'Complete the previous topic to unlock these 5 stages.' : topic.summary)}</div>
+              <div class="lesson-card-desc">${escapeHtml(isTopicLocked ? 'Complete the previous topic to unlock these 10 stages.' : topic.summary)}</div>
             </span>
             <span class="topic-mastery-wrap">
               <span class="topic-mastery-dots">${dotsHtml}</span>
