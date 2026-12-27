@@ -19,28 +19,32 @@ import { checkChatAnswer, checkChatCode } from '../curriculum/simpleTopics.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BOOTSTRAP_PATH = path.resolve(__dirname, '../python/pythonBootstrap.py');
 
-test('Curriculum structure: 3 tiers, 15 topics, 5 unique mastery activities each (75 total)', () => {
+test('Curriculum structure: 3 tiers, 16 topics, 10 mastery activities each (160 total)', () => {
   assert.equal(TIERS.length, 3);
-  assert.equal(TOPICS.length, 15);
-  assert.equal(LESSONS.length, 75);
+  assert.equal(TOPICS.length, 16);
+  assert.equal(LESSONS.length, 160);
 
   const seenIds = new Set();
   for (let ti = 0; ti < TOPICS.length; ti++) {
     const topic = TOPICS[ti];
     assert.equal(topic.number, ti + 1);
     assert.ok(topic.title && topic.topic && topic.summary && topic.guideHtml && topic.conceptBadge);
-    assert.equal(topic.activities.length, 5);
-    for (let ai = 0; ai < 5; ai++) {
+    assert.equal(topic.activities.length, 10);
+    for (let ai = 0; ai < 10; ai++) {
       const act = topic.activities[ai];
       assert.ok(!seenIds.has(act.id), `Duplicate activity id: ${act.id}`);
       seenIds.add(act.id);
       assert.equal(act.stage, ACTIVITY_STAGES[ai]);
       assert.equal(act.codeLabel, `${ti + 1}.${ai + 1}`);
       assert.ok(act.title && act.prompt && act.starterCode && act.solutionCode);
-      assert.ok(Array.isArray(act.commands) && act.commands.length >= 1, `Missing commands on ${act.codeLabel}`);
+      assert.ok(Array.isArray(act.commands) && (act.practiceMode === 'independent' || act.commands.length >= 1), `Missing commands on ${act.codeLabel}`);
       assert.ok(typeof act.victoryText === 'string' && act.victoryText.length > 0, `Missing victoryText on ${act.codeLabel}`);
       assert.ok(Array.isArray(act.objectives) && act.objectives.length >= 1);
       assert.ok(Array.isArray(act.hints) && act.hints.length >= 1);
+      assert.equal(act.practiceMode, ai < 3 ? 'tutorial' : ai < 5 ? 'guided' : 'independent');
+      assert.equal(act.suggestedCodes.length > 0, ai < 3);
+      assert.equal(act.guidedLines.length > 0, ai >= 3 && ai < 5);
+      if (ai >= 5) assert.equal(act.commands.length, 0);
       assert.ok(act.rewards && typeof act.rewards === 'object');
       if (ti === 0) {
         assert.ok(!/\b(move|say|do_a_flip)\s*\(/.test(act.starterCode), `Topic 1 starter ${act.codeLabel} must be pure print()`);
@@ -50,10 +54,22 @@ test('Curriculum structure: 3 tiers, 15 topics, 5 unique mastery activities each
   }
 });
 
+test('concatenation chat joins a free answer into a full sentence', () => {
+  const activity = TOPICS[2].activities[0];
+  assert.equal(activity.topicNumber, 3);
+  assert.equal(activity.practiceMode, 'tutorial');
+  assert.ok(activity.suggestedCodes.some((code) => code.includes(' + book + ')));
+  const code = 'book = "A very different book"\nprint("I would bring " + book + ".")';
+  const ctx = { code, stdoutLines: ['I would bring A very different book.'], userMeta: { primitives: { book: 'A very different book' } } };
+  assert.equal(checkChatCode(activity, code), '');
+  assert.equal(checkChatAnswer(activity, ctx).done, true);
+  assert.equal(checkChatAnswer(activity, { ...ctx, code: 'book = "A very different book"\nprint(book)' }).done, false);
+});
+
 test('print stages ask a visible Merchant question and leave the reply for students', () => {
   for (const activity of TOPICS[0].activities) {
     assert.ok(activity.merchantMessage);
-    assert.match(activity.starterCode, /print\(""\)/);
+    if (activity.practiceMode === 'tutorial') assert.match(activity.starterCode, /print\(""\)/);
     assert.doesNotMatch(activity.starterCode, /print\("(?:Hello|My name|I am|My favorite|Thank you)/);
   }
 });
@@ -61,7 +77,7 @@ test('print stages ask a visible Merchant question and leave the reply for stude
 test('the two chat topics ask different questions and reply in the Merchant’s voice', () => {
   const first = TOPICS[0].activities.map((activity) => activity.merchantMessage);
   const second = TOPICS[1].activities.map((activity) => activity.merchantMessage);
-  assert.equal(new Set([...first, ...second]).size, 10);
+  assert.equal(new Set([...first, ...second]).size, 20);
   for (const message of [...first, ...second]) {
     assert.doesNotMatch(message, /\b(?:choose|print|variable|code|any .* is okay)\b/i);
   }
@@ -96,7 +112,7 @@ test('chat keeps students on topic, teaches required choices, and accepts person
   assert.equal(checkChatAnswer(variableActivity, { code: 'breakfast = "Pancakes"\nprint(breakfast)', stdoutLines: ['Eggs'], userMeta: { primitives: { breakfast: 'Pancakes' } } }).done, false);
 });
 
-test('All 75 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
+test('All 160 starterCode and solutionCode scripts compile cleanly in Python 3', () => {
   const payload = LESSONS.map((l) => ({
     id: l.id,
     label: l.codeLabel,
@@ -125,7 +141,7 @@ print(json.dumps({"errors": errors}))
   assert.deepEqual(out.errors, [], `Syntax errors found:\n${out.errors.join('\n')}`);
 });
 
-test('All 75 solutionCode scripts execute via pythonBootstrap.py and pass 100% of objectives', () => {
+test('All 160 solutionCode scripts execute via pythonBootstrap.py and pass 100% of objectives', () => {
   const bootstrapSrc = fs.readFileSync(BOOTSTRAP_PATH, 'utf8');
   return runAllSolutionsWithLiveBridge(bootstrapSrc);
 });
@@ -307,5 +323,5 @@ with tempfile.TemporaryDirectory() as tmp:
     await new Promise((res) => child.once('exit', res));
   }
 
-  assert.deepEqual(failures, [], `Failed curriculum solutions (${failures.length}/75):\n${failures.join('\n')}`);
+  assert.deepEqual(failures, [], `Failed curriculum solutions (${failures.length}/160):\n${failures.join('\n')}`);
 }
