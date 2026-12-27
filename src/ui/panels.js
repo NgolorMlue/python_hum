@@ -158,10 +158,10 @@ export function renderMissionBar(container, {
     : '';
   const typedLines = code.split('\n').filter((line) => line.trim() && !line.trim().startsWith('#'));
   const nextLine = activity.practiceMode === 'guided'
-    ? activity.guidedLines.findIndex((line, index) => typedLines[index]?.trimEnd() !== line.trimEnd())
+    ? activity.guidedLines.findIndex((line, index) => typedLines[index]?.trim() !== line.trim())
     : -1;
   const guidedHtml = activity.practiceMode === 'guided'
-    ? `<div class="guided-tooltip" role="note"><strong>${nextLine < 0 ? 'All lines match. Press Run.' : `Type line ${nextLine + 1} exactly:`}</strong>${nextLine < 0 ? '' : `<code>${escapeHtml(activity.guidedLines[nextLine])}</code>`}<span>Line ${Math.min(nextLine + 1, activity.guidedLines.length)} of ${activity.guidedLines.length}</span></div>`
+    ? `<div class="guided-tooltip" role="note"><strong>${nextLine < 0 ? 'All lines match. Press Run.' : `Type line ${nextLine + 1}:`}</strong>${nextLine < 0 ? '' : `<code>${escapeHtml(activity.guidedLines[nextLine])}</code>`}<span>${nextLine < 0 ? 'Ready to run' : `Line ${nextLine + 1} of ${activity.guidedLines.length}`}</span></div>`
     : '';
 
   const completeCtaHtml =
@@ -182,7 +182,7 @@ export function renderMissionBar(container, {
         <h2 class="mission-title">${escapeHtml(activity.title)}</h2>
       </div>
       <div class="mission-nav">
-        ${activity.practiceMode === 'independent' ? '' : '<button class="btn btn-sm btn-ghost" id="btn-show-hint" title="Show a hint">Hint</button>'}
+        <button class="btn btn-sm btn-ghost" id="btn-show-hint" title="Show an optional hint">Hint</button>
         <button class="btn btn-sm btn-ghost" id="btn-open-guide" title="Read topic guide">Guide</button>
       </div>
     </div>
