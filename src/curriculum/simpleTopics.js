@@ -39,6 +39,7 @@ function activity(title, prompt, solution, checks, options = {}) {
     title, prompt, merchantMessage: options.merchantMessage, chatChoices: options.chatChoices,
     chatVariable: options.chatVariable, chatRequireChange: options.chatRequireChange,
     chatFreeAnswer: options.chatFreeAnswer, chatReply: options.chatReply,
+    chatPrefix: options.chatPrefix, chatSuffix: options.chatSuffix,
     starterCode: options.starter || `# ${prompt}\n`, solutionCode: `${solution.trim()}\n`,
     commands: options.commands || solution.trim().split('\n').filter(Boolean).slice(0, 4),
     objectives: [...checks, ...(options.chatChoices ? [{ label: 'Reply to the Merchant', check: (ctx) => yes(checkChatAnswer(options, ctx).done) }] : [])].map((check, index) => ({ id: `${title}-${index}`, ...check })),
@@ -48,9 +49,33 @@ function activity(title, prompt, solution, checks, options = {}) {
   };
 }
 function topic(id, tier, title, conceptBadge, summary, guideHtml, activities) {
+  const stages = activities.length === 5
+    ? [...activities, ...activities.map((a) => ({
+      ...a,
+      title: `${a.title} on your own`,
+      prompt: `${a.prompt} Write the code without a suggested answer.`,
+      starterCode: `# ${a.prompt}\n`,
+      commands: [],
+    }))]
+    : activities;
   return {
     id: `topic-${id}`, tier, title, conceptBadge, summary, guideHtml,
-    topic: `Topic ${id} · ${conceptBadge}`, activities: activities.map((a, index) => ({ ...a, id: `t${id}-a${index + 1}`, stage: `Stage ${index + 1}` })),
+    topic: `Topic ${id} · ${conceptBadge}`, activities: stages.map((a, index) => ({
+      ...a,
+      id: `t${id}-a${index + 1}`,
+      stage: `Stage ${index + 1}`,
+      practiceMode: index < 3 ? 'tutorial' : index < 5 ? 'guided' : 'independent',
+      commands: index >= 5 ? [] : a.commands,
+      starterCode: index >= 3 && index < 5 ? '# Type each line from the guide below.\n' : a.starterCode,
+      suggestedCodes: index < 3
+        ? (a.chatChoices
+          ? a.chatChoices.map((choice) => a.chatVariable
+            ? a.solutionCode.replace(`${a.chatVariable} = "${a.chatChoices[0]}"`, `${a.chatVariable} = ${JSON.stringify(choice)}`)
+            : `print(${JSON.stringify(choice)})\n`)
+          : [a.solutionCode])
+        : [],
+      guidedLines: index >= 3 && index < 5 ? a.solutionCode.trimEnd().split('\n') : [],
+    })),
   };
 }
 const merchant = start(1, 0);
@@ -74,9 +99,11 @@ export function checkChatAnswer(activity, ctx) {
   const lines = ctx.stdoutLines.map((line) => String(line).trim()).filter(Boolean);
   const expected = activity.chatRequireChange ? 2 : 1;
   const example = activity.chatVariable
-    ? `${activity.chatVariable} = "${choices[0]}"\nprint(${activity.chatVariable})`
+    ? `${activity.chatVariable} = "${choices[0]}"\n${activity.chatPrefix !== undefined ? `print("${activity.chatPrefix}" + ${activity.chatVariable}${activity.chatSuffix ? ` + "${activity.chatSuffix}"` : ''})` : `print(${activity.chatVariable})`}`
     : `print("${choices.includes('Hi!') ? 'Hi!' : choices[0]}")`;
-  const retry = activity.chatFreeAnswer
+  const retry = activity.chatPrefix !== undefined
+    ? `Store your own answer in ${activity.chatVariable}, then join it into a sentence with +. Example:\n${example}`
+    : activity.chatFreeAnswer
     ? `Type your own answer inside the double quotes and try again. Example:\n${example}`
     : `Type ${choices.join(', ')} inside the double quotes and try again. Example:\n${example}`;
   const scope = checkChatCode(activity, ctx.code);
@@ -86,10 +113,11 @@ export function checkChatAnswer(activity, ctx) {
   if (!activity.chatVariable) return { done: true, feedback: activity.chatReply?.replace('{answer}', lines[0]) || 'Thanks for telling me!' };
   const name = activity.chatVariable;
   const value = ctx.userMeta.primitives?.[name];
-  if (typeof value !== 'string') return { done: false, feedback: `Make a word basket named ${name}, then print(${name}).` };
+  if (typeof value !== 'string') return { done: false, feedback: `Store your answer in ${name}, then use it in print(). ${retry}` };
   if (!activity.chatFreeAnswer && !choices.includes(value)) return { done: false, feedback: `The value in ${name} is outside my choices. ${retry}` };
-  if (!new RegExp(`\\bprint\\s*\\(\\s*${name}\\s*\\)`).test(ctx.code)) return { done: false, feedback: `Print the basket with print(${name}) so I can read it.` };
-  if (lines.at(-1) !== value) return { done: false, feedback: `Your printed answer should match what is in ${name}. Try again.` };
+  if (!new RegExp(`\\bprint\\s*\\([^\\n]*\\b${name}\\b`).test(ctx.code)) return { done: false, feedback: `Use ${name} inside print() so I can read it.` };
+  const expectedReply = activity.chatPrefix !== undefined ? `${activity.chatPrefix}${value}${activity.chatSuffix || ''}` : value;
+  if (lines.at(-1) !== expectedReply) return { done: false, feedback: `Your printed answer should include the words around ${name}. ${retry}` };
   if (activity.chatRequireChange && lines[0] === lines[1]) return { done: false, feedback: `Change ${name} to a different choice before printing it again.` };
   return { done: true, feedback: activity.chatReply?.replace('{answer}', value) || `I’ll remember ${value}.` };
 }
@@ -103,8 +131,8 @@ export function checkChatCode(activity, code) {
     : /^print\s*\(/;
   const required = name ? (activity.chatRequireChange ? 4 : 2) : 1;
   if (lines.length !== required || lines.some((line) => !allowed.test(line) || /;|\b(?:move|plow|harvest|eval|exec|__import__)\s*\(/.test(line))) {
-    const example = name ? `${name} = "${activity.chatChoices[0]}"\nprint(${name})` : `print("${activity.chatChoices.includes('Hi!') ? 'Hi!' : activity.chatChoices[0]}")`;
-    return `Stay with this activity: use only ${name ? `${name} = "..." and print(${name})` : 'one print() reply'}. Example:\n${example}`;
+    const example = name ? `${name} = "${activity.chatChoices[0]}"\n${activity.chatPrefix !== undefined ? `print("${activity.chatPrefix}" + ${name}${activity.chatSuffix ? ` + "${activity.chatSuffix}"` : ''})` : `print(${name})`}` : `print("${activity.chatChoices.includes('Hi!') ? 'Hi!' : activity.chatChoices[0]}")`;
+    return `Stay with this activity: use only ${name ? `${name} and one print() reply` : 'one print() reply'}. Example:\n${example}`;
   }
   if (name && lines.some((line, index) => index % 2 === 0 ? !new RegExp(`^${name}\\s*=`).test(line) : !/^print\s*\(/.test(line))) {
     return `First put your answer in ${name}, then use print(${name}).`;
@@ -116,12 +144,23 @@ export function checkChatCode(activity, code) {
     if (!name) return !/^print\s*\(\s*(?:""|\d+)\s*\)$/.test(stripped);
     return index % 2 === 0
       ? !new RegExp(`^${name}\\s*=\\s*(?:""|[a-zA-Z_]\\w*)$`).test(stripped)
-      : !new RegExp(`^print\\s*\\(\\s*${name}\\s*\\)$`).test(stripped);
+      : !new RegExp(activity.chatPrefix !== undefined
+        ? `^print\\s*\\(\\s*""\\s*\\+\\s*${name}${activity.chatSuffix ? '\\s*\\+\\s*""' : ''}\\s*\\)$`
+        : `^print\\s*\\(\\s*${name}\\s*\\)$`).test(stripped);
   });
-  if (offTopic) return `This activity only needs ${name ? `${name} = "..." and print(${name})` : 'print("your answer")'}. Try the example in the Hint.`;
+  if (offTopic) return `This activity only needs ${name ? `${name} and one print() reply` : 'print("your answer")'}. Try the example in the Hint.`;
   return '';
 }
 
+
+function concatChat(title, question, name, choices, prefix, suffix, reply) {
+  return activity(title, `Store an answer in ${name}, then join it into a sentence with +.`,
+    `${name} = "${choices[0]}"\nprint("${prefix}" + ${name} + "${suffix}")`, [], {
+      setup: merchant, merchantMessage: question, chatChoices: choices, chatFreeAnswer: true,
+      chatVariable: name, chatPrefix: prefix, chatSuffix: suffix, chatReply: reply,
+      starter: `# Store a word, then make a sentence.\n${name} = ""\nprint("${prefix}" + ${name} + "${suffix}")\n`,
+    });
+}
 
 export const SIMPLE_TOPICS = [
   topic(1, 'foundations', 'Chat with the Merchant', 'print()', 'Reply to the Merchant with print().',
@@ -131,6 +170,11 @@ export const SIMPLE_TOPICS = [
     activity('Tell your age', 'Tell the Merchant your age with print().', 'print("10")', [printCall], { setup: merchant, merchantMessage: 'How old are you, if you don’t mind me asking?', chatChoices: ['8', '9', '10'], chatFreeAnswer: true, chatReply: 'Thanks for telling me!', starter: '# Print your age.\nprint("")\n' }),
     activity('Share a favorite', 'Tell the Merchant your favorite crop with print().', 'print("Carrot")', [printCall], { setup: merchant, merchantMessage: 'The harvest smells wonderful today. Which crop is your favorite?', chatChoices: ['Carrot', 'Wheat', 'Pumpkin'], chatFreeAnswer: true, chatReply: '{answer} sounds delicious!', starter: '# Print your favorite crop.\nprint("")\n' }),
     activity('Finish the chat', 'Send one of the goodbye replies shown.', 'print("Thank you!")', [printCall], { setup: merchant, merchantMessage: 'I should get back to my stall. See you around?', chatChoices: ['Bye!', 'Thank you!', 'See you!'], chatReply: 'See you soon!', starter: '# Say goodbye.\nprint("")\n' }),
+    activity('Ask about the stall', 'Ask the Merchant about the stall in a sentence.', 'print("What do you sell here?")', [printCall], { setup: merchant, merchantMessage: 'You’re looking at my stall. Anything you’d like to ask?', chatChoices: ['What do you sell here?', 'Is the market open?', 'How is business?'], chatFreeAnswer: true, chatReply: 'I’m glad you asked!', starter: '# Write your question.\n' }),
+    activity('Talk about the sky', 'Reply to the Merchant in a sentence.', 'print("The sky looks beautiful today.")', [printCall], { setup: merchant, merchantMessage: 'Look at those clouds! What do you think of the sky?', chatChoices: ['The sky looks beautiful today.', 'I hope it stays sunny.', 'Those clouds look fluffy.'], chatFreeAnswer: true, chatReply: 'I like hearing your thoughts.', starter: '# Write your reply.\n' }),
+    activity('Share a plan', 'Tell the Merchant what you plan to do today.', 'print("I am going to explore the village.")', [printCall], { setup: merchant, merchantMessage: 'What are you planning to do after this?', chatChoices: ['I am going to explore the village.', 'I will visit a friend.', 'I will rest at home.'], chatFreeAnswer: true, chatReply: 'That sounds like a lovely plan.', starter: '# Write your plan.\n' }),
+    activity('Ask a question', 'Ask the Merchant one question.', 'print("When does the market close?")', [printCall], { setup: merchant, merchantMessage: 'Before you go, is there anything else you’d like to know?', chatChoices: ['When does the market close?', 'Where is the river?', 'Do you have fresh bread?'], chatFreeAnswer: true, chatReply: 'Good question. Let’s talk about it!', starter: '# Write your question.\n' }),
+    activity('Leave a note', 'Leave the Merchant one friendly sentence.', 'print("I enjoyed talking with you, Mira.")', [printCall], { setup: merchant, merchantMessage: 'It was nice meeting you. What would you like to say before you leave?', chatChoices: ['I enjoyed talking with you, Mira.', 'Have a wonderful day!', 'I will come back soon.'], chatFreeAnswer: true, chatReply: 'That made my day. Thank you!', starter: '# Write your note.\n' }),
   ]),
   topic(2, 'foundations', 'Chat with Variables', 'variables', 'Keep your answers in variables, then print them.',
     '<p>A variable keeps a value. Store your answer like <code>breakfast = "Pancakes"</code>, then reply with <code>print(breakfast)</code>. You may choose your own answer.</p>', [
@@ -139,8 +183,26 @@ export const SIMPLE_TOPICS = [
     activity('Weekend chat', 'Store a place you would visit in place, then print the variable.', 'place = "Beach"\nprint(place)', [], { setup: merchant, merchantMessage: 'If you could go anywhere this weekend, where would you visit?', chatChoices: ['Beach', 'Forest', 'Mountains'], chatFreeAnswer: true, chatVariable: 'place', chatReply: 'I’d love to hear about {answer} when you get back.', starter: '# Keep your answer in a variable.\nplace = ""\nprint(place)\n' }),
     activity('Market gift', 'Store a gift in gift, then print the variable.', 'gift = "Flowers"\nprint(gift)', [], { setup: merchant, merchantMessage: 'I’m picking a gift for a friend. What would you give them?', chatChoices: ['Flowers', 'Book', 'Cookies'], chatFreeAnswer: true, chatVariable: 'gift', chatReply: '{answer} would make a thoughtful gift.', starter: '# Keep your answer in a variable.\ngift = ""\nprint(gift)\n' }),
     activity('Change your mind', 'Print one snack from snack, change it, then print the new snack.', 'snack = "Apple"\nprint(snack)\nsnack = "Cookie"\nprint(snack)', [], { setup: merchant, merchantMessage: 'I’m packing a snack for the road. What should I take? You can change your mind.', chatChoices: ['Apple', 'Cookie', 'Sandwich'], chatFreeAnswer: true, chatVariable: 'snack', chatRequireChange: true, chatReply: 'All right, I’ll pack {answer} instead!', starter: '# Pick a snack, print it, change it, then print again.\nsnack = ""\nprint(snack)\nsnack = ""\nprint(snack)\n' }),
+    activity('Favorite color', 'Store a color in color and print it.', 'color = "Green"\nprint(color)', [], { setup: merchant, merchantMessage: 'I’m painting a sign. What color would look good?', chatChoices: ['Green', 'Blue', 'Yellow'], chatFreeAnswer: true, chatVariable: 'color', chatReply: 'I can picture it in {answer}.', starter: '# Store your color and print it.\n' }),
+    activity('Music for the stall', 'Store a music style in music and print it.', 'music = "Jazz"\nprint(music)', [], { setup: merchant, merchantMessage: 'What music should I play at the stall?', chatChoices: ['Jazz', 'Folk', 'Pop'], chatFreeAnswer: true, chatVariable: 'music', chatReply: '{answer} would make the market lively.', starter: '# Store your music and print it.\n' }),
+    activity('Market pet', 'Store a pet name in pet and print it.', 'pet = "Mochi"\nprint(pet)', [], { setup: merchant, merchantMessage: 'A little cat has been visiting me. What should I name it?', chatChoices: ['Mochi', 'Sunny', 'Pebble'], chatFreeAnswer: true, chatVariable: 'pet', chatReply: '{answer} is a sweet name.', starter: '# Store your name and print it.\n' }),
+    activity('Favorite season', 'Store a season in season and print it.', 'season = "Spring"\nprint(season)', [], { setup: merchant, merchantMessage: 'The year goes by so quickly. Which season do you enjoy most?', chatChoices: ['Spring', 'Summer', 'Winter'], chatFreeAnswer: true, chatVariable: 'season', chatReply: '{answer} has its own charm.', starter: '# Store your season and print it.\n' }),
+    activity('A place to meet', 'Store a meeting place in meeting_place and print it.', 'meeting_place = "Fountain"\nprint(meeting_place)', [], { setup: merchant, merchantMessage: 'Where should we meet next time?', chatChoices: ['Fountain', 'Market', 'Bridge'], chatFreeAnswer: true, chatVariable: 'meeting_place', chatReply: 'I’ll look for you at the {answer}.', starter: '# Store your place and print it.\n' }),
   ]),
-  topic(3, 'foundations', 'Move Like Turtle', 'move()', 'Move one farm block with each command.',
+  topic(3, 'foundations', 'Make a Sentence Together', 'concatenation +', 'Join your words and a variable into a full reply.',
+    '<p>The <code>+</code> sign joins strings. Save your answer in a variable, then build a sentence: <code>print("I like " + book + ".")</code>.</p>', [
+    concatChat('A book to read', 'I found a quiet place to read. What book would you bring?', 'book', ['Comics', 'Mystery', 'Poetry'], 'I would bring ', '.', 'I might borrow {answer} too!'),
+    concatChat('A dream job', 'If you could try any job for a day, what would it be?', 'job', ['Chef', 'Artist', 'Pilot'], 'I would be a ', '.', 'A {answer} sounds exciting!'),
+    concatChat('A new hobby', 'I need a new hobby. What do you enjoy doing?', 'hobby', ['Drawing', 'Cooking', 'Dancing'], 'I enjoy ', '.', 'Maybe you can teach me {answer}.'),
+    concatChat('A place to explore', 'There is a path beyond the village. Where would you go?', 'destination', ['Library', 'Castle', 'Lake'], 'I would go to the ', '.', 'The {answer} sounds worth a visit.'),
+    concatChat('Something to drink', 'It is getting hot. What drink should we make?', 'drink', ['Tea', 'Lemonade', 'Juice'], 'Let us make ', ' together.', '{answer} sounds refreshing.'),
+    concatChat('A special day', 'What would make today feel special?', 'event', ['Picnic', 'Party', 'Concert'], 'Today needs a ', '.', 'A {answer} would be wonderful.'),
+    concatChat('A game to play', 'I have a little free time. What game could we play?', 'game', ['Tag', 'Chess', 'Cards'], 'Let us play ', '.', 'I am ready for {answer}!'),
+    concatChat('A funny sound', 'The old cart makes a strange sound. What does it sound like?', 'sound', ['Squeak', 'Rattle', 'Clunk'], 'I hear a ', ' from the cart.', 'That {answer} makes me laugh.'),
+    concatChat('A story idea', 'I want to tell a story tonight. What should it be about?', 'story', ['Dragon', 'Treasure', 'Friendship'], 'The story is about ', '.', 'I cannot wait to hear about {answer}.'),
+    concatChat('A farewell wish', 'Before I leave, what should I wish for tomorrow?', 'wish', ['Sunshine', 'Adventure', 'Peace'], 'I wish for ', ' tomorrow.', 'Here is to {answer}!'),
+  ]),
+  topic(4, 'foundations', 'Move Like Turtle', 'move()', 'Move one farm block with each command.',
     '<p><code>move(East)</code>, <code>move(West)</code>, <code>move(North)</code>, and <code>move(South)</code> each move one block. Directions are words without quotes.</p>', [
     activity('One block east', 'Start at (2, 1). Move one block East.', 'move(East)', [moveCall, at(3, 1)], { setup: lane }),
     activity('Two blocks north', 'Start at (2, 1). Move North twice.', 'move(North)\nmove(North)', [count('movesCount', 2), at(2, 3)], { setup: lane }),
@@ -148,7 +210,7 @@ export const SIMPLE_TOPICS = [
     activity('Walk around a square', 'Move East, North, West, South. Return to (2, 1).', 'move(East)\nmove(North)\nmove(West)\nmove(South)', [count('movesCount', 4), at(2, 1)], { setup: lane }),
     activity('Reach the far corner', 'Move from (2, 1) to (4, 3). Four steps total.', 'move(East)\nmove(East)\nmove(North)\nmove(North)', [count('movesCount', 4), at(4, 3)], { setup: lane }),
   ]),
-  topic(4, 'foundations', 'Plow the Field', 'plow()', 'Move to grass and turn it into soil.',
+  topic(5, 'foundations', 'Plow the Field', 'plow()', 'Move to grass and turn it into soil.',
     '<p>Move onto a grassy farm block. Call <code>plow()</code> to make soil. Each action goes on its own line.</p>', [
     activity('First plow', 'Plow the grassy block under your farmer.', 'plow()', [tillCall, count('tilledCount', 1)], { setup: field }),
     activity('Next block', 'Plow your block, move North, and plow again.', 'plow()\nmove(North)\nplow()', [count('tilledCount', 2), at(2, 2)], { setup: field }),
@@ -156,7 +218,7 @@ export const SIMPLE_TOPICS = [
     activity('Turn to a new row', 'Plow, move East, and plow another block.', 'plow()\nmove(East)\nplow()', [count('tilledCount', 2), at(3, 1)], { setup: field }),
     activity('Four block patch', 'Plow a 2 by 2 patch starting at (2, 1).', 'plow()\nmove(North)\nplow()\nmove(East)\nplow()\nmove(South)\nplow()', [count('tilledCount', 4), at(3, 1)], { setup: field }),
   ]),
-  topic(5, 'foundations', 'Harvest Wheat', 'harvest()', 'Collect ripe wheat with simple action lines.',
+  topic(6, 'foundations', 'Harvest Wheat', 'harvest()', 'Collect ripe wheat with simple action lines.',
     '<p>Golden wheat is ready to collect. <code>harvest()</code> adds it to the farm inventory. Move to the next block for another crop.</p>', [
     activity('One ripe crop', 'Harvest the wheat under your farmer.', 'harvest()', [harvestCall, wheat(1)], { setup: field }),
     activity('Two ripe crops', 'Harvest, move North, and harvest again.', 'harvest()\nmove(North)\nharvest()', [wheat(2), at(2, 2)], { setup: field }),
@@ -167,7 +229,7 @@ export const SIMPLE_TOPICS = [
 ];
 
 SIMPLE_TOPICS.push(
-  topic(6, 'control', 'Words and Whole Numbers', 'str + int', 'Use strings for words and integers for counts.',
+  topic(7, 'control', 'Words and Whole Numbers', 'str + int', 'Use strings for words and integers for counts.',
     '<p><code>"Wheat"</code> is a string. <code>3</code> is an integer. Save both in variables, then print them.</p>', [
     activity('A word', 'Store your name as a string and print it.', 'name = "Pip"\nprint(name)', [type('str'), msg('Pip')]),
     activity('A number', 'Store age as an integer and print it.', 'age = 10\nprint(age)', [type('int'), number(10), msg('10')]),
@@ -175,7 +237,7 @@ SIMPLE_TOPICS.push(
     activity('A harvest receipt', 'Harvest two crops, then print Wheat: 2 from a number variable.', 'count = 0\nharvest()\ncount = count + 1\nmove(North)\nharvest()\ncount = count + 1\nprint("Wheat:", count)', [wheat(2), number(2), msg('Wheat: 2')]),
     activity('Add another', 'Start with 2, add 1, and print Total: 3.', 'total = 2\ntotal = total + 1\nprint("Total:", total)', [type('int'), number(3), msg('Total: 3')]),
   ]),
-  topic(7, 'control', 'Two Choices', 'if / else', 'Choose one action when something is true and another when false.',
+  topic(8, 'control', 'Two Choices', 'if / else', 'Choose one action when something is true and another when false.',
     '<p><code>if ready:</code> runs the indented line when ready is true. <code>else:</code> runs the other choice.</p>', [
     activity('Ready to pick', 'Set ready = True. Print Pick! when ready, or Wait. otherwise.', 'ready = True\nif ready:\n    print("Pick!")\nelse:\n    print("Wait.")', [type('bool'), ifCall, elseCall, msg('Pick!')]),
     activity('Not ready yet', 'Set ready = False. Print Wait. from the else branch.', 'ready = False\nif ready:\n    print("Pick!")\nelse:\n    print("Wait.")', [type('bool'), ifCall, elseCall, msg('Wait')]),
@@ -183,7 +245,7 @@ SIMPLE_TOPICS.push(
     activity('Choose a tool', 'Set ready = True. If ready, harvest; otherwise plow.', 'ready = True\nif ready:\n    harvest()\nelse:\n    plow()', [ifCall, elseCall, wheat(1)]),
     activity('Tell the Merchant', 'Harvest if wheat is ready; print Collected. Otherwise print Waiting.', 'if can_harvest():\n    harvest()\n    print("Collected")\nelse:\n    print("Waiting")', [ifCall, elseCall, wheat(1), msg('Collected')]),
   ]),
-  topic(8, 'control', 'Three Choices', 'if / elif / else', 'Use elif to add a third branch.',
+  topic(9, 'control', 'Three Choices', 'if / elif / else', 'Use elif to add a third branch.',
     '<p><code>elif</code> means “otherwise, if”. Check first condition, then the next, then <code>else</code>.</p>', [
     activity('Wheat choice', 'Set crop = "wheat". Print Harvest wheat for wheat, Plow for soil, or Wait otherwise.', 'crop = "wheat"\nif crop == "wheat":\n    print("Harvest wheat")\nelif crop == "soil":\n    print("Plow")\nelse:\n    print("Wait")', [ifCall, elifCall, elseCall, msg('Harvest wheat')]),
     activity('Soil choice', 'Set crop = "soil" and print Plow from elif.', 'crop = "soil"\nif crop == "wheat":\n    print("Harvest wheat")\nelif crop == "soil":\n    print("Plow")\nelse:\n    print("Wait")', [ifCall, elifCall, elseCall, msg('Plow')]),
@@ -191,7 +253,7 @@ SIMPLE_TOPICS.push(
     activity('Choose a farm action', 'If the tile is wheat, harvest it. If it is soil, print Soil. Otherwise print Other.', 'tile = get_entity_type()\nif tile == Entities.Wheat:\n    harvest()\nelif get_ground_type() == Grounds.Soil:\n    print("Soil")\nelse:\n    print("Other")', [ifCall, elifCall, elseCall, wheat(1)]),
     activity('Receipt choices', 'Print Full for 3, Almost for 2, or Empty for other basket counts.', 'basket = 3\nif basket == 3:\n    print("Full")\nelif basket == 2:\n    print("Almost")\nelse:\n    print("Empty")', [ifCall, elifCall, elseCall, msg('Full')]),
   ]),
-  topic(9, 'control', 'Compare Values', '== < >', 'Use comparisons to answer farm questions.',
+  topic(10, 'control', 'Compare Values', '== < >', 'Use comparisons to answer farm questions.',
     '<p><code>==</code> means equal. <code>&lt;</code> means less than. <code>&gt;</code> means greater than. Each gives True or False.</p>', [
     activity('Equal count', 'Use == to check whether basket has 2 crops. Print Full.', 'basket = 2\nif basket == 2:\n    print("Full")', [codeHas(/==/, 'Use =='), msg('Full')]),
     activity('Less than goal', 'Use < to see whether basket needs more crops. Print More.', 'basket = 1\nif basket < 3:\n    print("More")', [codeHas(/</, 'Use <'), msg('More')]),
@@ -199,7 +261,7 @@ SIMPLE_TOPICS.push(
     activity('At least two', 'Use >= to check whether basket has at least two. Print Ready.', 'basket = 2\nif basket >= 2:\n    print("Ready")', [codeHas(/>=/, 'Use >='), msg('Ready')]),
     activity('Different crop', 'Use != to check that crop is not carrot. Print Wheat.', 'crop = "wheat"\nif crop != "carrot":\n    print("Wheat")', [codeHas(/!=/, 'Use !='), msg('Wheat')]),
   ]),
-  topic(10, 'control', 'Combine Questions', 'and / or / not', 'Put two farm questions together.',
+  topic(11, 'control', 'Combine Questions', 'and / or / not', 'Put two farm questions together.',
     '<p><code>and</code> needs both conditions. <code>or</code> needs either one. <code>not</code> reverses a Boolean.</p>', [
     activity('Both ready', 'Use and to check ripe and basket_has_room. Print Pick.', 'ripe = True\nbasket_has_room = True\nif ripe and basket_has_room:\n    print("Pick")', [codeHas(/\band\b/, 'Use and'), msg('Pick')]),
     activity('Either crop', 'Use or to accept wheat or carrot. Print Crop.', 'crop = "wheat"\nif crop == "wheat" or crop == "carrot":\n    print("Crop")', [codeHas(/\bor\b/, 'Use or'), msg('Crop')]),
@@ -210,7 +272,7 @@ SIMPLE_TOPICS.push(
 );
 
 SIMPLE_TOPICS.push(
-  topic(11, 'control', 'Repeat an Action', 'loops', 'A loop repeats commands without copying lines.',
+  topic(12, 'control', 'Repeat an Action', 'loops', 'A loop repeats commands without copying lines.',
     '<p><code>for step in range(3):</code> repeats its indented lines three times. Start with a small number so you can watch each move.</p>', [
     activity('Three moves', 'Repeat move(North) three times with a loop.', 'for step in range(3):\n    move(North)', [forCall, count('movesCount', 3), at(2, 4)], { setup: field }),
     activity('Two crops', 'Use a loop to harvest two crops in a row.', 'for step in range(2):\n    harvest()\n    move(North)', [forCall, wheat(2)], { setup: field }),
@@ -218,7 +280,7 @@ SIMPLE_TOPICS.push(
     activity('Three plows', 'Use a loop to plow three blocks in a row.', 'for step in range(3):\n    plow()\n    move(North)', [forCall, count('tilledCount', 3)], { setup: field }),
     activity('Count the steps', 'Print Step three times from a loop, then reach (2, 4).', 'for step in range(3):\n    print("Step")\n    move(North)', [forCall, count('movesCount', 3), { label: 'Print Step three times', check: ({ stdoutLines }) => yes(stdoutLines.filter((line) => /Step/.test(line)).length >= 3) }], { setup: field }),
   ]),
-  topic(12, 'control', 'Store a Row in a List', 'lists []', 'A list holds several values in order.',
+  topic(13, 'control', 'Store a Row in a List', 'lists []', 'A list holds several values in order.',
     '<p>A Python list looks like <code>row = ["wheat", "wheat"]</code>. The first item is <code>row[0]</code>. You can repeat an action for each item.</p>', [
     activity('Make a list', 'Make a list of three crop names and print it.', 'crops = ["wheat", "carrot", "wheat"]\nprint(crops)', [type('list'), list(3), msg('wheat')]),
     activity('First crop', 'Make a list with two crops. Print its first item.', 'crops = ["wheat", "carrot"]\nprint(crops[0])', [type('list'), list(2), codeHas(/\[0\]/, 'Use [0]'), msg('wheat')]),
@@ -226,7 +288,7 @@ SIMPLE_TOPICS.push(
     activity('Add to the row', 'Start with two crops. Append another and print the list.', 'crops = ["wheat", "wheat"]\ncrops.append("carrot")\nprint(crops)', [list(3), codeHas(/\.append\s*\(/, 'Use append()'), msg('carrot')]),
     activity('Visit each crop', 'Print every crop in a three item list.', 'crops = ["wheat", "carrot", "wheat"]\nfor crop in crops:\n    print(crop)', [list(3), forCall, { label: 'Print all three crops', check: ({ stdoutLines }) => yes(stdoutLines.length >= 3) }]),
   ]),
-  topic(13, 'control', 'Keep Going While Needed', 'while', 'Use while until a goal is reached.',
+  topic(14, 'control', 'Keep Going While Needed', 'while', 'Use while until a goal is reached.',
     '<p><code>while basket &lt; 3:</code> repeats while the test stays true. Change the basket inside the loop so it ends.</p>', [
     activity('Count to three', 'Use while to count basket from 0 to 3, then print 3.', 'basket = 0\nwhile basket < 3:\n    basket = basket + 1\nprint(basket)', [whileCall, basket(3), msg('3')]),
     activity('Walk two blocks', 'Use while and a step counter to move North twice.', 'steps = 0\nwhile steps < 2:\n    move(North)\n    steps = steps + 1', [whileCall, count('movesCount', 2), at(2, 3)], { setup: field }),
@@ -234,7 +296,7 @@ SIMPLE_TOPICS.push(
     activity('Reach a column', 'Use while and get_pos_y() to reach row 3.', 'while get_pos_y() < 3:\n    move(North)', [whileCall, at(2, 3)], { setup: field }),
     activity('Harvest to a goal', 'Use while to harvest three crops, count them, then print 3.', 'basket = 0\nwhile basket < 3:\n    harvest()\n    basket = basket + 1\n    move(North)\nprint(basket)', [whileCall, wheat(3), basket(3), msg('3')], { setup: field }),
   ]),
-  topic(14, 'control', 'Farm with For', 'for', 'Use for to farm rows and count the result.',
+  topic(15, 'control', 'Farm with For', 'for', 'Use for to farm rows and count the result.',
     '<p><code>for block in range(3):</code> repeats exactly three times. Put harvest and move on indented lines.</p>', [
     activity('Walk a row', 'Use for to move three blocks North.', 'for block in range(3):\n    move(North)', [forCall, count('movesCount', 3), at(2, 4)], { setup: field }),
     activity('Harvest a row', 'Use for to harvest three blocks.', 'for block in range(3):\n    harvest()\n    move(North)', [forCall, wheat(3)], { setup: field }),
@@ -242,7 +304,7 @@ SIMPLE_TOPICS.push(
     activity('Fill and count', 'Use for to collect three crops into basket and print 3.', 'basket = 0\nfor block in range(3):\n    harvest()\n    basket = basket + 1\n    move(North)\nprint(basket)', [forCall, wheat(3), basket(3), msg('3')], { setup: field }),
     activity('Four crop column', 'On the larger farm, use for to harvest four blocks.', 'for block in range(4):\n    harvest()\n    move(North)', [forCall, wheat(4), size(6)], { setup: start(2, 1, 6) }),
   ]),
-  topic(15, 'structures', 'Automate the Farm', 'farm goal', 'Combine movement, checks, a list, a basket, and loops.',
+  topic(16, 'structures', 'Automate the Farm', 'farm goal', 'Combine movement, checks, a list, a basket, and loops.',
     '<p>Farm gets larger. Check each tile before harvesting, add crops to a basket, and print the total when done.</p>', [
     activity('Automatic three', 'Use a loop and can_harvest() to collect three crops.', 'basket = 0\nfor block in range(3):\n    if can_harvest():\n        harvest()\n        basket = basket + 1\n    move(North)\nprint(basket)', [forCall, ifCall, wheat(3), basket(3)], { setup: field }),
     activity('A larger column', 'On a 6 by 6 farm, harvest four blocks with a loop and print the count.', 'basket = 0\nfor block in range(4):\n    if can_harvest():\n        harvest()\n        basket = basket + 1\n    move(North)\nprint(basket)', [size(6), forCall, wheat(4), basket(4)], { setup: start(2, 1, 6) }),

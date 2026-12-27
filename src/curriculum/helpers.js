@@ -2,7 +2,7 @@ export const TIERS = Object.freeze([
   {
     id: 'foundations',
     name: 'Tier 1 · First Farm Steps',
-    subtitle: 'Chat with print() and variables, then move, plow, and harvest',
+    subtitle: 'Chat with print(), variables, and concatenation, then move, plow, and harvest',
   },
   {
     id: 'control',
@@ -16,13 +16,7 @@ export const TIERS = Object.freeze([
   },
 ]);
 
-export const ACTIVITY_STAGES = Object.freeze([
-  'Stage 1',
-  'Stage 2',
-  'Stage 3',
-  'Stage 4',
-  'Stage 5',
-]);
+export const ACTIVITY_STAGES = Object.freeze(Array.from({ length: 10 }, (_, index) => `Stage ${index + 1}`));
 
 /**
  * Strip Python single-line comments so keyword checks inspect real code only.

@@ -591,7 +591,15 @@ function evaluateObjectives() {
     objectivesState: states,
     completed: state.completedActivities.has(activity.id),
     hintLevel: state.hintLevel,
+    code: state.files['main.py'],
     callbacks: {
+      onLoadSuggestedCode: (snippet) => {
+        editor.setCode(snippet);
+        state.files['main.py'] = snippet;
+        state.codeByActivity[activity.id] = snippet;
+        schedulePersist();
+        evaluateObjectives();
+      },
       onOpenGuide: () => {
         state.showGuide = true;
         switchTab('lessons');
