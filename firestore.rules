@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function googleId() {
+      return signedIn() && request.auth.token.firebase.identities.get('google.com', []).size() > 0
+        ? request.auth.token.firebase.identities['google.com'][0]
+        : '';
+    }
+    function teacher(courseId) {
+      return signedIn() && get(/databases/$(database)/documents/classrooms/$(courseId)).data.teacherUid == request.auth.uid;
+    }
+    function member(courseId) {
+      return googleId() != '' && exists(/databases/$(database)/documents/classrooms/$(courseId)/students/$(googleId()));
+    }
+
+    match /classrooms/{courseId} {
+      allow get: if (signedIn() && resource.data.teacherUid == request.auth.uid) || member(courseId);
+      allow list: if signedIn() && resource.data.teacherUid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.teacherUid == request.auth.uid
+        && request.resource.data.googleCourseId == courseId;
+      allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == resource.data.teacherUid
+        && request.resource.data.googleCourseId == courseId;
+      allow delete: if false;
+
+      match /students/{studentId} {
+        allow get: if teacher(courseId) || (member(courseId) && googleId() == studentId);
+        allow list: if teacher(courseId);
+        allow create, update: if teacher(courseId) && request.resource.data.googleId == studentId;
+        allow delete: if teacher(courseId);
+      }
+
+      match /progress/{studentId} {
+        allow get: if teacher(courseId) || (member(courseId) && googleId() == studentId);
+        allow list: if teacher(courseId);
+        allow create, update: if member(courseId) && googleId() == studentId
+          && request.resource.data.ownerGoogleId == studentId;
+        allow delete: if false;
+      }
+    }
+  }
+}

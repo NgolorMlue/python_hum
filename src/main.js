@@ -1,6 +1,7 @@
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';
+import './styles/classroom.css';
 
 import {
   DEFAULT_HELPERS_CODE,
@@ -30,6 +31,7 @@ import {
   showToast,
 } from './ui/panels.js';
 import { clearSavedState, loadSavedState, saveState } from './ui/storage.js';
+import { createClassroomPortal } from './classroom/classroomPortal.js';
 import { StartingTutorial } from './ui/tutorial.js';
 
 const SPEED_OPTIONS = [
@@ -118,6 +120,8 @@ app.innerHTML = `
     </div>
 
     <div class="topbar-actions">
+      <span class="classroom-save-status" id="classroom-save-status" aria-live="polite"></span>
+      <button class="btn btn-sm btn-meadow" id="btn-classroom">Classroom</button>
       <div class="runtime-badge" id="runtime-badge" title="Python runs locally in your browser via WebAssembly">
         <span class="runtime-dot"></span>
         <span id="runtime-text">Loading…</span>
@@ -247,6 +251,7 @@ app.innerHTML = `
 
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
   <div id="victory-root"></div>
+  <div class="classroom-overlay" id="classroom-root" role="dialog" aria-modal="true" aria-label="PyFarm Classroom" hidden></div>
 `;
 
 const el = {
@@ -283,11 +288,10 @@ const el = {
 };
 
 let persistTimer = null;
-function schedulePersist() {
-  if (persistTimer) return;
-  persistTimer = setTimeout(() => {
-    persistTimer = null;
-    saveState({
+let classroomPortal = null;
+function persistNow() {
+  if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+  const progress = {
       activeTopicIndex: state.activeTopicIndex,
       activeActivityIndex: state.activeActivityIndex,
       highestUnlockedIndex: state.highestUnlockedIndex,
@@ -299,8 +303,13 @@ function schedulePersist() {
       reducedMotion: state.reducedMotion,
       muted: state.muted,
       farm: engine.serialize(),
-    });
-  }, 450);
+  };
+  if (classroomPortal?.activeClassId) return classroomPortal.saveProgress(progress);
+  if (!classroomPortal?.enabled) saveState(progress);
+}
+function schedulePersist() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(persistNow, 450);
 }
 
 const farmCanvas = document.getElementById('farm-canvas');
@@ -778,7 +787,7 @@ function handleResetProgress() {
     return;
   }
   runner.stop();
-  clearSavedState();
+  if (!classroomPortal?.activeClassId) clearSavedState();
   engine.deserialize({
     size: 5,
     simTime: 0,
@@ -809,6 +818,7 @@ function handleResetProgress() {
   evaluateObjectives();
   refreshLessonsView();
   appendConsoleEntry(el.consoleLog, 'system', 'Progress reset to Stage 1.1.');
+  schedulePersist();
 }
 
 function switchTab(tab) {
@@ -1182,7 +1192,40 @@ updateRuntimeControls();
 evaluateObjectives();
 if (state.activeTopicIndex === 0) appendConsoleEntry(el.consoleLog, 'system', `[Merchant] ${initActivity.merchantMessage}`);
 appendConsoleEntry(el.consoleLog, 'system', 'Loading local Python WebAssembly…');
-if (!state.tutorialDone) {
+classroomPortal = createClassroomPortal({
+  root: document.getElementById('classroom-root'),
+  button: document.getElementById('btn-classroom'),
+  status: document.getElementById('classroom-save-status'),
+  onSaveNow: () => persistNow(),
+  onEnter: (progress) => {
+    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    runner.stop();
+    engine.deserialize(progress?.farm || new FarmEngine().serialize());
+    state.completedActivities = new Set((progress?.completedActivities || []).filter((id) => LESSONS.some((act) => act.id === id)));
+    state.codeByActivity = progress?.codeByActivity && typeof progress.codeByActivity === 'object' ? { ...progress.codeByActivity } : {};
+    state.highestUnlockedIndex = Math.max(0, Math.min(LESSONS.length - 1, Number(progress?.highestUnlockedIndex) || 0));
+    state.teacherMode = false;
+    state.tutorialDone = Boolean(progress?.tutorialDone);
+    state.activeTopicIndex = 0;
+    state.activeActivityIndex = 0;
+    const topicIndex = Math.max(0, Math.min(TOPICS.length - 1, Number(progress?.activeTopicIndex) || 0));
+    const activityIndex = Math.max(0, Math.min(9, Number(progress?.activeActivityIndex) || 0));
+    selectActivity(topicIndex, activityIndex, true);
+    if (!state.tutorialDone) setTimeout(() => tutorial.open(0), 250);
+  },
+  onLeave: () => {
+    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    runner.stop();
+    engine.deserialize(new FarmEngine().serialize());
+    state.completedActivities.clear();
+    state.codeByActivity = {};
+    state.highestUnlockedIndex = 0;
+    state.teacherMode = false;
+    state.tutorialDone = true;
+    selectActivity(0, 0, true);
+  },
+});
+if (!state.tutorialDone && !classroomPortal.enabled) {
   setTimeout(() => tutorial.open(0), 250);
 }
 requestAnimationFrame(frame);
