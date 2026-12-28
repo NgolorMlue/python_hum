@@ -41,3 +41,7 @@ npm run build
 ## GitHub Pages
 
 The repo includes a GitHub Actions deployment workflow. In repository Settings → Pages, set the source to GitHub Actions. Pushing to `main` runs tests, builds the site, and deploys it.
+
+## Classroom accounts
+
+Teachers can import active Google Classroom courses, sync their rosters, and see each student's stage progress. Students sign in with their school Google account, choose a synced course, and resume their own farm. This needs a Firebase project; see [Classroom setup](CLASSROOM_SETUP.md). Without Firebase configuration, the existing guest game still works.
