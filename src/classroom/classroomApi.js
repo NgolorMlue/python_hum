@@ -22,14 +22,3 @@ export async function classroomPages(path, token, key, fetcher = fetch) {
 export const teacherCourses = (token, fetcher) => classroomPages('courses?teacherId=me&courseStates=ACTIVE', token, 'courses', fetcher);
 export const studentCourses = (token, fetcher) => classroomPages('courses?studentId=me&courseStates=ACTIVE', token, 'courses', fetcher);
 export const courseStudents = (courseId, token, fetcher) => classroomPages(`courses/${encodeURIComponent(courseId)}/students`, token, 'students', fetcher);
-
-export function rosterChanges(students, previousIds) {
-  const current = new Set(students.map((student) => student.userId));
-  return [
-    ...students.map((student) => ({ id: student.userId, data: {
-      googleId: student.userId,
-      name: student.profile?.name?.fullName || student.profile?.emailAddress || 'Student',
-    } })),
-    ...previousIds.filter((id) => !current.has(id)).map((id) => ({ id, remove: true })),
-  ];
-}

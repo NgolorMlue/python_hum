@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classroomPages, rosterChanges, studentCourses, teacherCourses } from '../classroom/classroomApi.js';
+import { classroomPages, studentCourses, teacherCourses } from '../classroom/classroomApi.js';
+import { rosterChanges } from '../../functions/verifyClassroom.js';
 
 test('Classroom course lists follow every page and filter by role', async () => {
   const urls = [];
