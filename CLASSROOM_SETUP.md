@@ -1,0 +1,12 @@
+# PyFarm Classroom setup
+
+PyFarm's public farm remains playable without Firebase. Classroom sign-in and cloud progress appear after this setup. No private credentials belong in this repository.
+
+1. Create a Firebase project and a Web app in it. Enable **Authentication → Sign-in method → Google** and create a **Firestore** database in production mode. Add `ngolormlue.github.io` to **Authentication → Settings → Authorized domains**.
+2. In the same Google Cloud project, enable **Google Classroom API**. Configure the OAuth consent screen for your school or testing group. The app requests `classroom.courses.readonly` for both roles and `classroom.rosters.readonly` for teachers. Classroom data scopes may require Google verification or Workspace administrator approval before broad school use.
+3. Deploy [firestore.rules](firestore.rules) with `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`. Review the rules with your school before inviting students. They let a teacher read the roster and progress for classes they import; students can read and write only their own progress in a synced class.
+4. Copy `.env.example` to `.env.local` for local development. Fill in the four public Firebase Web app values. Run `npm run dev`.
+5. In GitHub repository **Settings → Secrets and variables → Actions → Variables**, add the four `VITE_FIREBASE_*` values from `.env.example`. Re-run the Pages workflow. These are Firebase Web app identifiers, not server secrets. The existing public site remains at `https://ngolormlue.github.io/python_hum/`.
+6. The teacher opens **Classroom**, signs in with Google, chooses an active Google Classroom course, and syncs students. Students sign in with the same school Google accounts that appear on that course's roster. Each student chooses the synced class and starts or continues. The teacher dashboard shows each student's completed stage count and current stage.
+
+Google access tokens stay in memory and are requested again when Classroom must be refreshed. The Firestore progress document is separate for each Google student ID and course. Local guest progress is not automatically copied into a student's account. Classroom sync removes students no longer on the Google roster; their old progress remains stored but they lose access. Deleting school data and handling parent or administrator requests should be planned before a real student rollout.
