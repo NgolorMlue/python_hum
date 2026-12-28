@@ -1036,6 +1036,7 @@ const runner = new PythonRunner(engine, {
 runner.setSpeed(state.speed);
 
 function startRun(startPaused = false) {
+  if (classroomPortal?.enabled && !classroomPortal.activeClassId) return;
   sound.unlock();
   if (state.runnerState !== 'ready') return;
   const activity = getActiveActivity();
