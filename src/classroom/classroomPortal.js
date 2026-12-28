@@ -48,6 +48,9 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
   let googleId = null;
   let writeQueue = Promise.resolve();
   let courses = [];
+  let selectedRole = null;
+  let roleError = '';
+  let signingIn = false;
   const portal = {
     enabled: true,
     activeClassId: null,
@@ -65,7 +68,17 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
     },
   };
 
-  const show = (html) => { root.innerHTML = `<div class="classroom-card">${html}</div>`; root.hidden = false; };
+  const show = (html) => {
+    root.innerHTML = `<div class="classroom-card">${html}</div>`;
+    root.hidden = false;
+    document.querySelector('.workbench').inert = true;
+    document.querySelector('.topbar').inert = true;
+  };
+  const hide = () => {
+    root.hidden = true;
+    document.querySelector('.workbench').inert = false;
+    document.querySelector('.topbar').inert = false;
+  };
   const message = (error) => {
     const el = root.querySelector('.classroom-error');
     if (el) el.textContent = error.message || String(error);
@@ -89,6 +102,10 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
       portal.activeClassId = null;
       accessToken = null;
       onLeave();
+      if (user) localStorage.removeItem(`pyfarm_role_${user.uid}`);
+      role = null;
+      selectedRole = null;
+      roleError = '';
       await signOut(auth);
     });
   };
@@ -172,19 +189,33 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
     });
   }
 
+  async function returnToRoles(reason) {
+    roleError = reason;
+    selectedRole = null;
+    role = null;
+    if (user) localStorage.removeItem(`pyfarm_role_${user.uid}`);
+    await signOut(auth);
+  }
+
   async function studentHome() {
     show(`${header()}<button class="btn btn-primary" id="classroom-find">Find my classes</button><div class="classroom-list" id="classroom-list"><p>Choose a class to see your progress and continue.</p></div>`);
     wireSignout();
     root.querySelector('#classroom-find').onclick = tryAction(async () => {
       const enrolled = await studentCourses(await tokenForClassroom());
+      if (!enrolled.length) {
+        await returnToRoles('This Google account has no joined Classroom class as a student. Choose a role and try again.');
+        return;
+      }
       const classes = (await Promise.all(enrolled.map(async (course) => {
-        try {
-          const saved = await getDoc(doc(db, 'classrooms', course.id));
-          return saved.exists() ? { id: course.id, ...saved.data() } : null;
-        } catch { return null; }
+        const saved = await getDoc(doc(db, 'classrooms', course.id));
+        return saved.exists() ? { id: course.id, ...saved.data() } : null;
       }))).filter(Boolean);
+      if (!classes.length) {
+        await returnToRoles('Your Classroom classes are not synced with PyFarm yet. Ask your teacher to sync a class, then try again.');
+        return;
+      }
       const list = root.querySelector('#classroom-list');
-      list.innerHTML = classes.length ? classes.map((course) => `<button class="classroom-row" data-class="${esc(course.id)}"><strong>${esc(course.name)}</strong><span>${esc(course.section || '')} · Open dashboard</span></button>`).join('') : '<p>No synced PyFarm class found. Ask your teacher to sync your Google Classroom course.</p>';
+      list.innerHTML = classes.map((course) => `<button class="classroom-row" data-class="${esc(course.id)}"><strong>${esc(course.name)}</strong><span>${esc(course.section || '')} · Open dashboard</span></button>`).join('');
       list.querySelectorAll('[data-class]').forEach((row) => { row.onclick = tryAction(() => studentClass(row.dataset.class)); });
     });
     if (accessToken) root.querySelector('#classroom-find').click();
@@ -203,34 +234,38 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
       portal.activeClassId = classId;
       onEnter(progress, course);
       status.textContent = `Class: ${course.name}`;
-      root.hidden = true;
+      hide();
     };
   }
 
   async function renderHome() {
-    if (!user) {
-      show('<span class="classroom-kicker">PYFARM CLASSROOM</span><h2>Learn together on the farm</h2><p>Sign in with your school Google account.</p><div class="classroom-actions"><button class="btn btn-primary" data-role="student">I am a student</button><button class="btn btn-meadow" data-role="teacher">I am a teacher</button></div><p class="classroom-error" role="alert"></p>');
-      root.querySelectorAll('[data-role]').forEach((button) => { button.onclick = tryAction(async () => {
-        const chosen = button.dataset.role;
-        const result = await signInWithPopup(auth, googleProvider(chosen));
-        accessToken = GoogleAuthProvider.credentialFromResult(result)?.accessToken;
-        tokenSetAt = Date.now();
-        role = chosen;
-        localStorage.setItem(`pyfarm_role_${result.user.uid}`, role);
-        user = result.user;
-        googleId = user.providerData.find((entry) => entry.providerId === 'google.com')?.uid;
-        if (!googleId) throw new Error('Sign in with a Google account to use Classroom.');
-        await (role === 'teacher' ? teacherHome() : studentHome());
-      }); });
-      return;
-    }
     if (!role) {
-      show(`<h2>Welcome, ${esc(user.displayName || user.email)}</h2><p>How will you use PyFarm?</p><div class="classroom-actions"><button class="btn btn-primary" data-role="student">Student</button><button class="btn btn-meadow" data-role="teacher">Teacher</button></div><p class="classroom-error" role="alert"></p>`);
-      root.querySelectorAll('[data-role]').forEach((button) => { button.onclick = tryAction(async () => {
-        role = button.dataset.role;
-        localStorage.setItem(`pyfarm_role_${user.uid}`, role);
-        await (role === 'teacher' ? teacherHome() : studentHome());
-      }); });
+      show(`<span class="classroom-kicker">PYFARM CLASSROOM</span><h2>Welcome to PyFarm</h2><p>Choose how you will join, then sign in with Google.</p>
+        <div class="classroom-actions"><button class="btn btn-primary" data-role="student">Student</button><button class="btn btn-meadow" data-role="teacher">Teacher</button></div>
+        ${selectedRole ? `<p>Joining as ${esc(selectedRole)}.</p><button class="btn btn-primary" id="classroom-google">Continue with Google</button> <button class="btn" id="classroom-role-back">Back</button>` : ''}
+        <p class="classroom-error" role="alert">${esc(roleError)}</p>`);
+      root.querySelectorAll('[data-role]').forEach((button) => { button.onclick = () => {
+        selectedRole = button.dataset.role;
+        roleError = '';
+        renderHome();
+      }; });
+      const back = root.querySelector('#classroom-role-back');
+      if (back) back.onclick = () => { selectedRole = null; renderHome(); };
+      const google = root.querySelector('#classroom-google');
+      if (google) google.onclick = tryAction(async () => {
+        signingIn = true;
+        try {
+          const result = await signInWithPopup(auth, googleProvider(selectedRole));
+          user = result.user;
+          googleId = user.providerData.find((entry) => entry.providerId === 'google.com')?.uid;
+          if (!googleId) throw new Error('Sign in with a Google account to use Classroom.');
+          accessToken = GoogleAuthProvider.credentialFromResult(result)?.accessToken;
+          tokenSetAt = Date.now();
+          role = selectedRole;
+          localStorage.setItem(`pyfarm_role_${user.uid}`, role);
+          await (role === 'teacher' ? teacherHome() : studentHome());
+        } finally { signingIn = false; }
+      });
       return;
     }
     await (role === 'teacher' ? teacherHome() : studentHome());
@@ -253,6 +288,7 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
       onLeave();
     }
     user = current;
+    if (signingIn) return;
     googleId = current?.providerData.find((entry) => entry.providerId === 'google.com')?.uid || null;
     role = current ? localStorage.getItem(`pyfarm_role_${current.uid}`) : null;
     if (!current) accessToken = null;
