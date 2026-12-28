@@ -29,7 +29,7 @@ function googleProvider(role) {
 }
 
 export function createClassroomPortal({ root, button, status, onEnter, onLeave, onSaveNow }) {
-  if (!Object.values(config).every(Boolean)) {
+  if (!Object.values(config).every(Boolean) || import.meta.env.VITE_CLASSROOM_READY !== 'true') {
     button.addEventListener('click', () => {
       root.hidden = false;
       root.innerHTML = '<div class="classroom-card"><h2>Classroom setup needed</h2><p>Google sign-in will appear after the Firebase project is configured.</p><button class="btn" id="classroom-close">Back to farm</button></div>';
