@@ -5,9 +5,10 @@ import {
 } from 'firebase/auth';
 import {
   collection, doc, getDoc, getDocs, getFirestore, query, serverTimestamp,
-  setDoc, where, writeBatch,
+  setDoc, where,
 } from 'firebase/firestore';
-import { courseStudents, rosterChanges, studentCourses, teacherCourses } from './classroomApi.js';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { studentCourses, teacherCourses } from './classroomApi.js';
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -29,18 +30,22 @@ function googleProvider(role) {
 }
 
 export function createClassroomPortal({ root, button, status, onEnter, onLeave, onSaveNow }) {
-  if (!Object.values(config).every(Boolean) || import.meta.env.VITE_CLASSROOM_READY !== 'true') {
-    button.addEventListener('click', () => {
+  if (!Object.values(config).every(Boolean)) {
+    const showSetupError = () => {
       root.hidden = false;
-      root.innerHTML = '<div class="classroom-card"><h2>Classroom setup needed</h2><p>Google sign-in will appear after the Firebase project is configured.</p><button class="btn" id="classroom-close">Back to farm</button></div>';
-      root.querySelector('#classroom-close').onclick = () => { root.hidden = true; };
-    });
-    return { enabled: false, activeClassId: null, saveProgress: () => {} };
+      root.innerHTML = '<div class="classroom-card"><h2>Classroom unavailable</h2><p>Google sign-in is not configured. Ask your teacher to contact the PyFarm administrator.</p></div>';
+      document.querySelector('.workbench').inert = true;
+      document.querySelector('.topbar').inert = true;
+    };
+    button.addEventListener('click', showSetupError);
+    showSetupError();
+    return { enabled: true, activeClassId: null, saveProgress: () => {} };
   }
 
   const app = initializeApp(config);
   const auth = getAuth(app);
   const db = getFirestore(app);
+  const syncClassroom = httpsCallable(getFunctions(app), 'syncClassroom');
   let user = null;
   let role = null;
   let accessToken = null;
@@ -140,27 +145,7 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
   }
 
   async function syncCourse(course) {
-    const students = await courseStudents(course.id, await tokenForClassroom());
-    const classRef = doc(db, 'classrooms', course.id);
-    const existing = await getDoc(classRef).catch(() => null);
-    if (existing?.exists() && existing.data().teacherUid !== user.uid) throw new Error('This course belongs to another PyFarm teacher.');
-    await setDoc(classRef, {
-      googleCourseId: course.id, teacherUid: user.uid,
-      name: course.name, section: course.section || '', studentCount: students.length,
-      syncedAt: serverTimestamp(),
-    });
-    const rosterRef = collection(db, 'classrooms', course.id, 'students');
-    const previous = await getDocs(rosterRef);
-    const changes = rosterChanges(students, previous.docs.map((entry) => entry.id));
-    for (let offset = 0; offset < changes.length; offset += 400) {
-      const batch = writeBatch(db);
-      for (const item of changes.slice(offset, offset + 400)) {
-        const ref = doc(rosterRef, item.id);
-        if (item.remove) batch.delete(ref);
-        else batch.set(ref, item.data);
-      }
-      await batch.commit();
-    }
+    await syncClassroom({ courseId: course.id, accessToken: await tokenForClassroom() });
   }
 
   async function teacherClass(classId) {
@@ -207,8 +192,10 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
         return;
       }
       const classes = (await Promise.all(enrolled.map(async (course) => {
-        const saved = await getDoc(doc(db, 'classrooms', course.id));
-        return saved.exists() ? { id: course.id, ...saved.data() } : null;
+        try {
+          const saved = await getDoc(doc(db, 'classrooms', course.id));
+          return saved.exists() ? { id: course.id, ...saved.data() } : null;
+        } catch { return null; }
       }))).filter(Boolean);
       if (!classes.length) {
         await returnToRoles('Your Classroom classes are not synced with PyFarm yet. Ask your teacher to sync a class, then try again.');
@@ -242,7 +229,9 @@ export function createClassroomPortal({ root, button, status, onEnter, onLeave, 
     if (!role) {
       show(`<span class="classroom-kicker">PYFARM CLASSROOM</span><h2>Welcome to PyFarm</h2><p>Choose how you will join, then sign in with Google.</p>
         <div class="classroom-actions"><button class="btn btn-primary" data-role="student">Student</button><button class="btn btn-meadow" data-role="teacher">Teacher</button></div>
-        ${selectedRole ? `<p>Joining as ${esc(selectedRole)}.</p><button class="btn btn-primary" id="classroom-google">Continue with Google</button> <button class="btn" id="classroom-role-back">Back</button>` : ''}
+        <p>${selectedRole ? `Joining as ${esc(selectedRole)}.` : 'Choose a role to continue.'}</p>
+        <button class="btn btn-primary" id="classroom-google" ${selectedRole ? '' : 'disabled'}>Continue with Google</button>
+        ${selectedRole ? '<button class="btn" id="classroom-role-back">Back</button>' : ''}
         <p class="classroom-error" role="alert">${esc(roleError)}</p>`);
       root.querySelectorAll('[data-role]').forEach((button) => { button.onclick = () => {
         selectedRole = button.dataset.role;

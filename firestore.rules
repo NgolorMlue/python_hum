@@ -17,18 +17,12 @@ service cloud.firestore {
     match /classrooms/{courseId} {
       allow get: if (signedIn() && resource.data.teacherUid == request.auth.uid) || member(courseId);
       allow list: if signedIn() && resource.data.teacherUid == request.auth.uid;
-      allow create: if signedIn() && request.resource.data.teacherUid == request.auth.uid
-        && request.resource.data.googleCourseId == courseId;
-      allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
-        && request.resource.data.teacherUid == resource.data.teacherUid
-        && request.resource.data.googleCourseId == courseId;
-      allow delete: if false;
+      allow create, update, delete: if false;
 
       match /students/{studentId} {
         allow get: if teacher(courseId) || (member(courseId) && googleId() == studentId);
         allow list: if teacher(courseId);
-        allow create, update: if teacher(courseId) && request.resource.data.googleId == studentId;
-        allow delete: if teacher(courseId);
+        allow create, update, delete: if false;
       }
 
       match /progress/{studentId} {
